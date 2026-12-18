@@ -10,14 +10,14 @@ pub(crate) fn is_zero(ctx: &RingContext, value: &Ring) -> bool {
 }
 
 /// Validate the shared ring-native relation and incoming public accumulator.
-/// Both Fold and Boot call this before drawing challenges.
+/// Standalone Figure 2 checks, performed before drawing challenges.
 pub fn validate_public(
     params: &ProtocolParams,
     key: &CommitmentKey,
     relation: &impl Relation,
     incoming: &MainAccumulator,
 ) -> Result<()> {
-    params.validate()?;
+    params.validate_fold()?;
     let ctx = &params.ring;
     key.validate(ctx)?;
     if key.width() != params.witness_width
@@ -117,7 +117,10 @@ pub fn absorb_public(
     label: &'static str,
     transcript: &mut impl Transcript,
 ) -> Result<()> {
-    let mut data = Vec::new();
+    let mut data = b"PGLv4/Figure2/u128-v2".to_vec();
+    let domain = transcript.domain_descriptor();
+    data.extend_from_slice(&(domain.len() as u64).to_le_bytes());
+    data.extend_from_slice(&domain);
     data.extend_from_slice(&params.ring.q.to_le_bytes());
     for value in [
         params.ring.n,
@@ -135,6 +138,7 @@ pub fn absorb_public(
         params.folded_bound,
         params.base,
         params.challenge_l1_bound,
+        params.challenge_coefficient_bound,
     ] {
         data.extend_from_slice(&value.to_le_bytes());
     }
@@ -162,6 +166,24 @@ pub(crate) fn small(
 ) -> Result<SmallChallenge> {
     let result = transcript.challenge_small(label)?;
     validate_small(&params.ring, &result, params.challenge_l1_bound)?;
+    if result
+        .iter()
+        .any(|c| c.unsigned_abs() > params.challenge_coefficient_bound as u128)
+    {
+        return Err(Error::BoundExceeded(
+            "small challenge coefficient bound".into(),
+        ));
+    }
+    Ok(result)
+}
+
+pub(crate) fn rerandomization_challenge(
+    params: &ProtocolParams,
+    label: &'static str,
+    transcript: &mut impl Transcript,
+) -> Result<Ring> {
+    let result = transcript.challenge_ring(label)?;
+    params.ring.validate(&result)?;
     Ok(result)
 }
 
