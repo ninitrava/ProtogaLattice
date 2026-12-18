@@ -1,0 +1,127 @@
+{
+  "scope": "Algebraic Fold and Boot messages only; dense quotient encoding and bit-packed ring elements. This does not validate PGL-RP extension-field representation, security, or total protocol bytes.",
+  "formula_fold_ring_elements": "t + binom(k+1,2)*binom(k+d-2,d-2)",
+  "formula_boot_ring_elements": "kappa + 1 + 3*binom(d,d-2), for k_prime=2, with t0/e0 reconstructed",
+  "results": [
+    {
+      "degree": 2,
+      "log2_mN": 27,
+      "k": 1,
+      "fold_KiB_derived": 12.03125,
+      "fold_KiB_reported": 12.0,
+      "boot_KiB_derived": 22.421875,
+      "boot_KiB_reported": 22.4,
+      "agrees_to_0.05KiB": true
+    },
+    {
+      "degree": 2,
+      "log2_mN": 27,
+      "k": 2,
+      "fold_KiB_derived": 13.125,
+      "fold_KiB_reported": 13.1,
+      "boot_KiB_derived": 22.96875,
+      "boot_KiB_reported": 23.0,
+      "agrees_to_0.05KiB": true
+    },
+    {
+      "degree": 2,
+      "log2_mN": 27,
+      "k": 3,
+      "fold_KiB_derived": 15.609375,
+      "fold_KiB_reported": 15.6,
+      "boot_KiB_derived": 33.53125,
+      "boot_KiB_reported": 33.5,
+      "agrees_to_0.05KiB": true
+    },
+    {
+      "degree": 2,
+      "log2_mN": 30,
+      "k": 1,
+      "fold_KiB_derived": 13.671875,
+      "fold_KiB_reported": 13.7,
+      "boot_KiB_derived": 22.421875,
+      "boot_KiB_reported": 22.4,
+      "agrees_to_0.05KiB": true
+    },
+    {
+      "degree": 2,
+      "log2_mN": 30,
+      "k": 2,
+      "fold_KiB_derived": 14.765625,
+      "fold_KiB_reported": 14.8,
+      "boot_KiB_derived": 22.96875,
+      "boot_KiB_reported": 23.0,
+      "agrees_to_0.05KiB": true
+    },
+    {
+      "degree": 2,
+      "log2_mN": 30,
+      "k": 3,
+      "fold_KiB_derived": 17.34375,
+      "fold_KiB_reported": 17.3,
+      "boot_KiB_derived": 33.53125,
+      "boot_KiB_reported": 33.5,
+      "agrees_to_0.05KiB": true
+    },
+    {
+      "degree": 5,
+      "log2_mN": 27,
+      "k": 1,
+      "fold_KiB_derived": 13.671875,
+      "fold_KiB_reported": 13.7,
+      "boot_KiB_derived": 37.734375,
+      "boot_KiB_reported": 37.7,
+      "agrees_to_0.05KiB": true
+    },
+    {
+      "degree": 5,
+      "log2_mN": 27,
+      "k": 2,
+      "fold_KiB_derived": 27.890625,
+      "fold_KiB_reported": 27.9,
+      "boot_KiB_derived": 37.734375,
+      "boot_KiB_reported": 37.7,
+      "agrees_to_0.05KiB": true
+    },
+    {
+      "degree": 5,
+      "log2_mN": 27,
+      "k": 3,
+      "fold_KiB_derived": 81.515625,
+      "fold_KiB_reported": 81.5,
+      "boot_KiB_derived": 49.140625,
+      "boot_KiB_reported": 49.1,
+      "agrees_to_0.05KiB": true
+    },
+    {
+      "degree": 5,
+      "log2_mN": 30,
+      "k": 1,
+      "fold_KiB_derived": 15.3125,
+      "fold_KiB_reported": 15.3,
+      "boot_KiB_derived": 37.734375,
+      "boot_KiB_reported": 37.7,
+      "agrees_to_0.05KiB": true
+    },
+    {
+      "degree": 5,
+      "log2_mN": 30,
+      "k": 2,
+      "fold_KiB_derived": 29.53125,
+      "fold_KiB_reported": 29.5,
+      "boot_KiB_derived": 37.734375,
+      "boot_KiB_reported": 37.7,
+      "agrees_to_0.05KiB": true
+    },
+    {
+      "degree": 5,
+      "log2_mN": 30,
+      "k": 3,
+      "fold_KiB_derived": 83.25,
+      "fold_KiB_reported": 83.3,
+      "boot_KiB_derived": 49.140625,
+      "boot_KiB_reported": 49.1,
+      "agrees_to_0.05KiB": true
+    }
+  ]
+}

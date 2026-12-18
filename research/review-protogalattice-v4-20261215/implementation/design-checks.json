@@ -1,0 +1,61 @@
+{
+  "scope": "Document design arithmetic; no protocol implementation or security theorem tested.",
+  "gadget_coverage": {
+    "bounds_exhaustively_checked": [
+      0,
+      256
+    ],
+    "status": "passed"
+  },
+  "signed_bootstrap_digits": {
+    "bases": [
+      2,
+      12
+    ],
+    "arities": [
+      2,
+      4
+    ],
+    "cases": 11279,
+    "status": "passed"
+  },
+  "reference_bound_ledger": {
+    "status": "passed",
+    "derived_values": {
+      "gamma": 995184,
+      "gamma_prime_min": 47769073,
+      "rho": 884736,
+      "rho_boot": 9216,
+      "gamma_ext": 295841129988096,
+      "gamma_boot_ext": 2641807484928,
+      "B_sis": 523482595962296205312
+    },
+    "Delta": 2340684528,
+    "B_D": 147912536693376,
+    "MSIS_terms": [
+      523482595962296205312,
+      48693795562192896,
+      523482585004281692160,
+      5452901366183165952
+    ],
+    "meaning": "Exact derived arithmetic only; no modulus or challenge sampler certified."
+  },
+  "analytical_storage": [
+    {
+      "log2_mN": 27,
+      "main_16byte_GiB": 2.0,
+      "side_16byte_GiB": 64.0,
+      "side_8byte_GiB": 32.0,
+      "packed_ternary_side_GiB": 1.0,
+      "dense_Ahat_kappa54_16byte_TiB": 3.375
+    },
+    {
+      "log2_mN": 30,
+      "main_16byte_GiB": 16.0,
+      "side_16byte_GiB": 512.0,
+      "side_8byte_GiB": 256.0,
+      "packed_ternary_side_GiB": 8.0,
+      "dense_Ahat_kappa54_16byte_TiB": 27.0
+    }
+  ]
+}

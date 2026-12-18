@@ -1,0 +1,58 @@
+{
+  "cases": [
+    {
+      "scope": "Exact algebra only; no cryptographic security or integrated protocol tested.",
+      "ring": {
+        "q": 17,
+        "N": 4,
+        "polynomial": "X^4+1"
+      },
+      "random_cases": 250,
+      "packing_inner_product_identity": "passed",
+      "full_ring_evaluation_homomorphism": "passed",
+      "automorphism_coordinate_projection": "passed",
+      "automorphism_composition_and_multiplication": "passed",
+      "derived_key_kernel_reduction_and_norm_preservation": "passed",
+      "orbit_lift_valid_and_invalid_field_relations": "passed",
+      "common_ring_fold_leaves_orbit_subspace": "verified",
+      "ct_non_Rq_linearity": {
+        "ct_X_times_XpowNminus1": 16,
+        "ct_X": 0,
+        "ct_XpowNminus1": 0
+      },
+      "CRT_obstruction_for_ct_as_Rq_polynomial": {
+        "root": 2,
+        "v_coefficients": [
+          15,
+          1,
+          0,
+          0
+        ],
+        "v_at_root": 0,
+        "ct_v": 15
+      }
+    },
+    {
+      "scope": "Exact algebra only; no cryptographic security or integrated protocol tested.",
+      "ring": {
+        "q": 97,
+        "N": 64,
+        "polynomial": "X^64+1"
+      },
+      "random_cases": 20,
+      "packing_inner_product_identity": "passed",
+      "full_ring_evaluation_homomorphism": "passed",
+      "automorphism_coordinate_projection": "passed",
+      "automorphism_composition_and_multiplication": "passed",
+      "derived_key_kernel_reduction_and_norm_preservation": "passed",
+      "orbit_lift_valid_and_invalid_field_relations": "passed",
+      "common_ring_fold_leaves_orbit_subspace": "verified",
+      "ct_non_Rq_linearity": {
+        "ct_X_times_XpowNminus1": 96,
+        "ct_X": 0,
+        "ct_XpowNminus1": 0
+      },
+      "CRT_obstruction_for_ct_as_Rq_polynomial": null
+    }
+  ]
+}

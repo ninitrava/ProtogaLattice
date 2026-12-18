@@ -1,0 +1,9 @@
+[package]
+name = "pgl-boot"
+version = "0.1.0"
+edition = "2021"
+rust-version.workspace = true
+
+[dependencies]
+pgl-core = { path = "../pgl-core" }
+pgl-fold = { path = "../pgl-fold" }

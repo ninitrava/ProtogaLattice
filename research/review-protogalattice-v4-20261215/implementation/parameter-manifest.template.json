@@ -1,0 +1,172 @@
+{
+  "schema_version": "pgl-implementation-template-0.1",
+  "status": "incomplete_do_not_use_for_proving",
+  "security_validated": false,
+  "deployable": false,
+  "runtime_configuration": null,
+  "source": {
+    "pdf_sha256": "4c9536f1b9d0c25eac7722be67ffa1de3b9633fe15b3e6bf8167c92cd20ee3b6",
+    "pdf_pages": 35,
+    "parameter_location": "Section 6.1, Table 2, PDF page 21",
+    "table3_claims_file": "../source/parameter-table.json"
+  },
+  "paper_reference": {
+    "profile": "Table2_degree2_k3_mN2pow27",
+    "N": 64,
+    "nu": 6,
+    "q_bits": 74,
+    "q": null,
+    "splitting_factor_count": 16,
+    "factor_degree": 4,
+    "q_congruence": {
+      "residue": 33,
+      "modulus": 64
+    },
+    "m": 2097152,
+    "n": 2097152,
+    "log2_m": 21,
+    "log2_n": 21,
+    "degree": 2,
+    "fresh_coefficient_bound": 1,
+    "fresh_count": 3,
+    "bootstrap_arity": 2,
+    "kappa": 54,
+    "challenge_coefficient_cap": 3,
+    "challenge_operator_bound": 48,
+    "reported_bootstrap_base": 6912,
+    "reported_log2_gamma_approx": 19.9,
+    "reported_log2_gamma_prime_approx": 25.5,
+    "reported_ternary_lengths": [
+      14,
+      17
+    ],
+    "h": 5,
+    "mhat": 67108864,
+    "ellhat": 26,
+    "mu": 32,
+    "range_extension_degree_claim": 2,
+    "depth_without_reported_MSIS_overhead": 63192,
+    "reported_log2_B_sis_approx": 68.8,
+    "security_claim": "128-bit Core-SVP and per-cycle soundness; not certified by this manifest"
+  },
+  "derived_reference_ledger": {
+    "status": "derived_from_Table2_T_b_and_minimal_fold_bound_not_complete_profile",
+    "T": 48,
+    "b": 6912,
+    "gamma": "995184",
+    "gamma_prime_min": "47769073",
+    "rho": "884736",
+    "rho_boot": "9216",
+    "gamma_ext": "295841129988096",
+    "gamma_boot_ext": "2641807484928",
+    "D_for_ledger": 63192,
+    "B_sis": "523482595962296205312",
+    "n_sis": 3456,
+    "m_sis": 4294967296,
+    "sis_norm": "infinity",
+    "warning": "The exact gamma_prime and modulus were not printed; derived ledger does not supply missing sampler or security proof."
+  },
+  "missing_for_runtime": {
+    "exact_prime_q": null,
+    "primality_certificate": null,
+    "ring_factorization": null,
+    "transform_constants": null,
+    "challenge_support_definition": null,
+    "challenge_cardinality": null,
+    "challenge_sampler_algorithm": null,
+    "challenge_sampler_version": null,
+    "unit_difference_certificate": null,
+    "challenge_distribution_bias_bound": null,
+    "exact_honest_bounds": null,
+    "configured_cycle_horizon": null,
+    "per_phase_knowledge_error": null,
+    "total_error_budget": null,
+    "matrix_generation": null,
+    "matrix_descriptor_digest": null,
+    "relation_descriptor": null,
+    "relation_descriptor_digest": null,
+    "transcript_profile": null,
+    "wire_profile": null,
+    "parameter_digest": null
+  },
+  "base_field_reference_design": {
+    "status": "specification_only_no_complete_toy_profile_provided",
+    "ring": "Fq[X]/(X^N+1)",
+    "range_challenge_field": "Fq",
+    "matrix_domain": "Rq",
+    "small_challenge_domain": "explicit C subset Rq",
+    "witness_domain": "integer coefficient ring R",
+    "protocol_version": null,
+    "relation_degree_min": 2,
+    "zero_knowledge": false,
+    "side_refresh_supported": false,
+    "final_decider": "openings of both main and side witnesses",
+    "constant_wire_and_public_inputs": "Require separately proved adapter; not implicit in f(w)=0"
+  },
+  "candidate_extension_design": {
+    "status": "disabled_until_typed_lift_and_soundness_completed",
+    "u": 2,
+    "E": "Fq[Z]/g(Z)",
+    "g_coefficients": null,
+    "R_E": "E[X]/(X^N+1)",
+    "integer_witness_matrix_commitment_and_chi_domains": "remain in base domains",
+    "tau_rho_sumcheck_and_line_challenges": "E",
+    "MLE_points": "E^ellhat",
+    "ring_evaluations_and_G_coefficients": "R_E",
+    "coefficient_map": "cf_E:R_E->E^N",
+    "extension_scalar_wire_order": "basis coefficients in increasing Z degree",
+    "soundness_proof": null,
+    "terminal_equivalence_evidence": null,
+    "serialized_size_report": null
+  },
+  "estimator_provenance": {
+    "upstream": "https://github.com/malb/lattice-estimator",
+    "commit": "67e4e7d7f658b572128c22698a0fb6226e1e8358",
+    "sage_version": "10.5",
+    "report": "../parameters/report.md",
+    "result_digest": null,
+    "profile_status": "read report for conditional representative-modulus runs; no exact paper modulus available",
+    "minimum_assessed_attack_bits": null,
+    "security_certified": false
+  },
+  "hard_fail_conditions": [
+    "Any required runtime field is null",
+    "Strong-sampling-set or arithmetic-domain certificate fails",
+    "Honest norm, reverse-extraction, or MSIS-bound calculation fails",
+    "Claimed error target is unsupported by actual challenge cardinality and composition",
+    "Configured horizon exceeded without a separately specified refresh protocol",
+    "Extension proof, application adapter, or terminal backend is requested but absent"
+  ],
+  "open_findings": [
+    "R1",
+    "R2",
+    "R3",
+    "R4",
+    "R5",
+    "R6"
+  ],
+  "conditional_interfaces": {
+    "extension_irreducible_polynomial": null,
+    "extension_lift_proof_reference": null,
+    "matrix_seed": null,
+    "public_input_adapter": null,
+    "final_argument_backend": null
+  },
+  "conditional_requirements": {
+    "range_extension_degree_greater_than_one": [
+      "extension_irreducible_polynomial",
+      "extension_lift_proof_reference"
+    ],
+    "seeded_matrix_provider": [
+      "matrix_seed"
+    ],
+    "application_public_input_or_state_claims": [
+      "public_input_adapter"
+    ],
+    "succinct_or_zero_knowledge_terminal_proof": [
+      "final_argument_backend"
+    ],
+    "base_ring_native_opening_decider": "No public_input_adapter or final_argument_backend is required for the restricted ring-native opening-decider mode."
+  },
+  "integer_encoding_note": "Exact integers exceeding 2^53 in the manifest use decimal strings. Null means unspecified, not zero."
+}

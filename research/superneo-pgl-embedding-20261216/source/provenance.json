@@ -1,0 +1,38 @@
+{
+  "superneo": {
+    "url": "https://www.microsoft.com/en-us/research/wp-content/uploads/2026/10/Neo-and-SuperNeo.pdf",
+    "sha256": "a47a58a164d22515c982bf2da5ffaee87a9cddd0e5dbec9f37f248b1f29bb447",
+    "bytes": 802830,
+    "pages": 60,
+    "metadata": {
+      "/Producer": "pdfTeX-1.40.24",
+      "/Author": "",
+      "/Title": "",
+      "/Subject": "",
+      "/Creator": "LaTeX with hyperref",
+      "/Keywords": "",
+      "/CreationDate": "D:20260903201404-07'00'",
+      "/ModDate": "D:20260903201404-07'00'",
+      "/Trapped": "/False",
+      "/PTEX.Fullbanner": "This is pdfTeX, Version 3.141592653-2.6-1.40.24 (TeX Live 2022) kpathsea version 6.3.4"
+    }
+  },
+  "cyclo": {
+    "url": "https://opencryptology.org/2026/359.pdf",
+    "sha256": "4e82fee95fa683f9e245a5773c83415d2ee64eed40680f401948a01e6b2880e3",
+    "bytes": 756805,
+    "pages": 40,
+    "metadata": {
+      "/Producer": "pdfTeX-1.40.27",
+      "/Author": "",
+      "/Title": "",
+      "/Subject": "",
+      "/Creator": "LaTeX with hyperref",
+      "/Keywords": "",
+      "/CreationDate": "D:20260413163003+03'00'",
+      "/ModDate": "D:20260413163003+03'00'",
+      "/Trapped": "/False",
+      "/PTEX.Fullbanner": "This is pdfTeX, Version 3.141592653-2.6-1.40.27 (TeX Live 2025) kpathsea version 6.4.1"
+    }
+  }
+}

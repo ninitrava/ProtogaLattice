@@ -1,0 +1,12 @@
+[package]
+name = "pgl-cycle"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "ProtogaLattice reference Fold-Boot-Range cycle coordination"
+
+[dependencies]
+pgl-core.workspace = true
+pgl-fold.workspace = true
+pgl-boot.workspace = true
+pgl-range.workspace = true

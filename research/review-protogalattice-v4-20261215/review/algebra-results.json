@@ -1,0 +1,170 @@
+{
+  "description": "Exact v4 algebra and soundness-budget checks; no complete protocol implementation or security theorem.",
+  "symbolic_certificates": [
+    {
+      "k": 1,
+      "degree": 1,
+      "identity_terms": 0,
+      "certificate_terms": 0,
+      "residual": 0
+    },
+    {
+      "k": 1,
+      "degree": 2,
+      "identity_terms": 6,
+      "certificate_terms": 3,
+      "residual": 0
+    },
+    {
+      "k": 1,
+      "degree": 3,
+      "identity_terms": 10,
+      "certificate_terms": 7,
+      "residual": 0
+    },
+    {
+      "k": 1,
+      "degree": 5,
+      "identity_terms": 21,
+      "certificate_terms": 18,
+      "residual": 0
+    },
+    {
+      "k": 2,
+      "degree": 1,
+      "identity_terms": 0,
+      "certificate_terms": 0,
+      "residual": 0
+    },
+    {
+      "k": 2,
+      "degree": 2,
+      "identity_terms": 17,
+      "certificate_terms": 10,
+      "residual": 0
+    },
+    {
+      "k": 2,
+      "degree": 3,
+      "identity_terms": 37,
+      "certificate_terms": 37,
+      "residual": 0
+    },
+    {
+      "k": 2,
+      "degree": 5,
+      "identity_terms": 128,
+      "certificate_terms": 207,
+      "residual": 0
+    },
+    {
+      "k": 3,
+      "degree": 1,
+      "identity_terms": 0,
+      "certificate_terms": 0,
+      "residual": 0
+    },
+    {
+      "k": 3,
+      "degree": 2,
+      "identity_terms": 32,
+      "certificate_terms": 21,
+      "residual": 0
+    },
+    {
+      "k": 3,
+      "degree": 3,
+      "identity_terms": 88,
+      "certificate_terms": 100,
+      "residual": 0
+    },
+    {
+      "k": 3,
+      "degree": 5,
+      "identity_terms": 466,
+      "certificate_terms": 830,
+      "residual": 0
+    }
+  ],
+  "coordinate_extraction": {
+    "field": 101,
+    "witnesses": [
+      7,
+      9,
+      3,
+      11
+    ],
+    "recovered": [
+      7,
+      9,
+      3,
+      11
+    ],
+    "status": "pass; algebraic reference only"
+  },
+  "bootstrap": {
+    "w0": -2,
+    "w1": 3,
+    "b": 7,
+    "D": [
+      1,
+      8
+    ],
+    "correction": 294,
+    "lhs": 361,
+    "rhs": 361,
+    "positive_correction_sign": true
+  },
+  "binary_power_rerandomization": {
+    "t_values": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "distinct_subset_sums": true
+  },
+  "challenge_capacity": {
+    "N": 64,
+    "coefficient_cap": 3,
+    "operator_norm_budget": 48,
+    "capacity_upper_bound_exact": 32256553525754840552958491706176053147137,
+    "capacity_upper_bound_log2": 134.5667160964517,
+    "theorem_certificate_limits": [
+      {
+        "t": 21,
+        "required_capacity_for_2^-128_single_degree_term": 713623506070613019590679521350140136423161856,
+        "best_possible_bits_for_single_degree_term": 113.56671678438246,
+        "minimum_l1_budget_meeting_necessary_count": 60
+      },
+      {
+        "t": 24,
+        "required_capacity_for_2^-128_single_degree_term": 5708990430541472603294680414423373113762775040,
+        "best_possible_bits_for_single_degree_term": 110.56671618244303,
+        "minimum_l1_budget_meeting_necessary_count": 62
+      }
+    ],
+    "interpretation": "Limits on the paper's stated upper-bound certificate, not an actual soundness-error lower bound or attack. Necessary counts ignore unit-difference restrictions and all other losses."
+  },
+  "reverse_depth_accounting": {
+    "integer_sanity_cases": 36,
+    "reverse_bound": "B_j=(2D-j)*Delta",
+    "maximum": "B_0=2D*Delta",
+    "status": "compatible with Corollary 2 factor 4; proof accounting, not an independent composition theorem"
+  },
+  "small_challenge_hypothesis_counterexample": {
+    "q": 101,
+    "A": 7,
+    "C": [
+      0,
+      1
+    ],
+    "f": "f(w)=w",
+    "fresh_commitment": 7,
+    "valid_fresh_witness_exists": false,
+    "accepting_outputs": 1,
+    "challenges": 2,
+    "scope": "Counterexample to unqualified challenge-set hypothesis of Theorem 2; not an attack on an instantiated large challenge set."
+  }
+}

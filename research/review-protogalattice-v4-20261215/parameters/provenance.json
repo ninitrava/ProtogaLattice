@@ -1,0 +1,36 @@
+{
+  "paper_sha256": "4c9536f1b9d0c25eac7722be67ffa1de3b9633fe15b3e6bf8167c92cd20ee3b6",
+  "estimator_url": "https://github.com/malb/lattice-estimator",
+  "estimator_commit": "67e4e7d7f658b572128c22698a0fb6226e1e8358",
+  "estimator_git_status": "",
+  "sage": "SageMath version 10.5, Release Date: 2024-12-04",
+  "python": "3.12.5",
+  "platform": "macOS-26.6.2-arm64-arm-64bit",
+  "completed_runs": 33,
+  "errors": 0,
+  "raw_files": {
+    "raw-low-q.jsonl": 10,
+    "raw-columns2.jsonl": 2,
+    "raw-shape.jsonl": 2,
+    "raw-columns8.jsonl": 2,
+    "raw-depth.jsonl": 2,
+    "raw-estimates.jsonl": 15
+  },
+  "complete_protocol_security_verified": false,
+  "exact_paper_moduli_available": false,
+  "runs_are_conditional_reconstructions": true,
+  "models": [
+    "ADPS16 classical + LGSA",
+    "ADPS16 quantum + LGSA",
+    "MATZOV + GSA",
+    "ADPS16 classical + GSA sensitivity"
+  ],
+  "invocations": [
+    "sage -python run_estimates.sage.py",
+    "sage -python run_estimates.sage.py --edge low --models core-classical,core-quantum --out raw-low-q.jsonl",
+    "sage -python run_estimates.sage.py --profile k3 --models core-classical,core-quantum --factor 8 --out raw-columns8.jsonl",
+    "./run_sensitivity.sh",
+    "python3 derive_parameters.py",
+    "python3 summarize.py"
+  ]
+}

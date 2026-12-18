@@ -1,0 +1,14 @@
+[workspace]
+members = ["crates/pgl-core", "crates/pgl-fold", "crates/pgl-boot", "crates/pgl-range", "crates/pgl-cycle"]
+resolver = "2"
+
+[workspace.package]
+edition = "2021"
+rust-version = "1.74"
+version = "0.1.0"
+
+[workspace.dependencies]
+pgl-core = { path = "crates/pgl-core" }
+pgl-fold = { path = "crates/pgl-fold" }
+pgl-boot = { path = "crates/pgl-boot" }
+pgl-range = { path = "crates/pgl-range" }
