@@ -1,0 +1,1 @@
+["/usr/bin/time", "-l", "/Users/anca/Documents/ChatGPT/PGL-Implem/target/release/examples/figure2_r1cs", "--profile", "1", "--width", "16", "--repetitions", "3", "--max-key-mib", "512"]

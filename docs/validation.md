@@ -1,19 +1,34 @@
-# Reference validation — 18 December 2026
+# Validation record
 
-Source manuscript SHA-256 verified locally: `4c9536f1b9d0c25eac7722be67ffa1de3b9633fe15b3e6bf8167c92cd20ee3b6`.
+Final validation on the recorded Apple M4 Pro / Rust 1.95.0 environment:
 
-Tested with Rust 1.95.0 and Cargo 1.95.0 on the local macOS host. No third-party Rust dependency or network access was required for the workspace build.
+| Check | Result | Evidence |
+|---|---|---|
+| `cargo test --workspace` | 42 passed, 0 failed | [Debug log](../benchmarks/validation-debug.log) |
+| `cargo test --workspace --release` | 42 passed, 0 failed | [Release log](../benchmarks/validation-release.log) |
+| `cargo clippy --workspace --all-targets -- -D warnings` | Passed | [Clippy log](../benchmarks/validation-clippy.log) |
+| `cargo fmt --all -- --check` | Passed | Final command exit status 0 |
+| `RUSTDOCFLAGS='-D warnings' cargo doc --workspace --no-deps` | Passed | [Documentation log](../benchmarks/validation-doc.log) |
+| Live benchmark validation | 72 measured trials and 24 warm-ups completed | [Results and raw evidence](../benchmarks/README.md) |
 
-| Check | Result |
-|---|---|
-| `cargo test --workspace --locked --offline` | 29 tests passed: core 10, Fold 6, Boot 4, RP 6, cycle 3 |
-| `cargo run -p pgl-cycle --example two_cycles` | Two matching prover/verifier state transitions and matching transcript traces |
-| `cargo fmt --all -- --check` | Passed |
-| `cargo doc --workspace --no-deps --locked --offline` | Built all five crate documentation sets |
-| `git diff --check` | Passed for tracked edits |
+The test suites contain 4 CRT tests, 2 paper-profile tests, 6 sparse-R1CS tests,
+10 inherited primitive tests, 4 exact-sampling tests, 4 wide-arithmetic tests,
+6 inherited folding tests, 4 paper-modulus folding tests, and 2 configured-sampler
+folding tests.
 
-The two-cycle fixture uses `q=97`, `N=4`, two witness ring elements and one fresh input per cycle. The first cycle has main/side integer norms `1/2`; the second has `1/3`. The output is a pending main accumulator and pending range accumulator. No terminal decision is performed.
+Full-size profiles were checked for memory feasibility without allocating their
+keys. They were not executed; no runtime estimate was extrapolated. All measured
+trials use the source snapshot recorded in the benchmark manifest. Subsequent
+source edits corrected documentation comments only; measured versions were
+archived and all executable lines were checked to be unchanged. The additional
+configured-sampler regression tests were run in both debug and release builds.
 
-Crate tests additionally cover degree-five multifolding and bootstrapping, nonconstant ring challenges, a nonzero positive bootstrap correction, polynomial ideal certificates, coefficient/ring MLE compatibility, and modified or malformed protocol messages. A quotient mutation is tested according to deferred-statement semantics, rather than incorrectly requiring every false deferred relation to be rejected immediately.
+The supplied PDF retained SHA-256
+`4c9536f1b9d0c25eac7722be67ffa1de3b9633fe15b3e6bf8167c92cd20ee3b6`.
+The original repository's working-tree status remained clean. Changes are
+delivered in the current `PGL-Implem` workspace; no commit or pull request was
+created.
 
-These are functional and algebraic checks for the reference implementation. The fixture key and scripted challenge tape do not provide cryptographic security. No extractor, large-parameter benchmark, final proof system or concrete security estimate is claimed by this validation.
+Passing these checks establishes the reported implementation evidence. It does
+not establish a new knowledge-soundness theorem, zero knowledge, or certification
+of the 70-bit small-challenge set.

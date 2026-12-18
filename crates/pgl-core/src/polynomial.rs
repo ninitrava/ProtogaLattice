@@ -227,7 +227,7 @@ impl Relation for SparseRelation {
     }
     fn descriptor(&self, ctx: &RingContext) -> Result<Vec<u8>> {
         self.validate(ctx)?;
-        let mut out = b"PGLv4/sparse-relation/v1".to_vec();
+        let mut out = b"PGLv4/sparse-relation/u128-v2".to_vec();
         out.extend_from_slice(&ctx.q.to_le_bytes());
         out.extend_from_slice(&(ctx.n as u64).to_le_bytes());
         out.extend_from_slice(&(self.width as u64).to_le_bytes());
@@ -291,7 +291,7 @@ pub fn evaluate_univariate(ctx: &RingContext, coefficients: &[Ring], x: &Ring) -
     }
     Ok(value)
 }
-fn validate_scalar_point(ctx: &RingContext, point: &[u64]) -> Result<()> {
+fn validate_scalar_point(ctx: &RingContext, point: &[u128]) -> Result<()> {
     if point.iter().any(|&s| s >= ctx.q) {
         return Err(Error::InvalidProof(
             "noncanonical scalar evaluation point".into(),
@@ -310,7 +310,7 @@ fn validate_mle_length(len: usize, variables: usize) -> Result<()> {
     }
     Ok(())
 }
-pub fn mle_scalar(ctx: &RingContext, table: &[u64], point: &[u64]) -> Result<u64> {
+pub fn mle_scalar(ctx: &RingContext, table: &[u128], point: &[u128]) -> Result<u128> {
     validate_mle_length(table.len(), point.len())?;
     validate_scalar_point(ctx, point)?;
     validate_scalar_point(ctx, table)?;
@@ -327,7 +327,7 @@ pub fn mle_scalar(ctx: &RingContext, table: &[u64], point: &[u64]) -> Result<u64
     }
     Ok(values[0])
 }
-pub fn mle_ring(ctx: &RingContext, table: &[Ring], point: &[u64]) -> Result<Ring> {
+pub fn mle_ring(ctx: &RingContext, table: &[Ring], point: &[u128]) -> Result<Ring> {
     validate_mle_length(table.len(), point.len())?;
     validate_scalar_point(ctx, point)?;
     for a in table {
@@ -346,7 +346,7 @@ pub fn mle_ring(ctx: &RingContext, table: &[Ring], point: &[u64]) -> Result<Ring
     }
     Ok(values[0].clone())
 }
-pub fn equality(ctx: &RingContext, a: &[u64], b: &[u64]) -> Result<u64> {
+pub fn equality(ctx: &RingContext, a: &[u128], b: &[u128]) -> Result<u128> {
     if a.len() != b.len() {
         return Err(Error::Dimension("equality polynomial points".into()));
     }
@@ -363,8 +363,8 @@ pub fn equality(ctx: &RingContext, a: &[u64], b: &[u64]) -> Result<u64> {
 pub fn line_polynomial(
     ctx: &RingContext,
     table: &[Ring],
-    r0: &[u64],
-    r1: &[u64],
+    r0: &[u128],
+    r1: &[u128],
 ) -> Result<Vec<Ring>> {
     if r0.len() != r1.len() {
         return Err(Error::Dimension("line endpoint dimension".into()));

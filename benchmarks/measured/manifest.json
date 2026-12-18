@@ -1,0 +1,92 @@
+{
+  "started_utc": "2026-12-18T13:27:10.877351+00:00",
+  "upstream_commit": "3a103a1465986499cd8a0036871c34f81b1bd634",
+  "source_sha256": {
+    "Cargo.toml": "58e2a83d5ba5a733f34960fbcb3813e0b94b9bdd16ebc421157c5dfa7ee5b9b7",
+    "Cargo.lock": "e474598ea94b2c3d344f7cfbcbb50a1fffc70d6d8411f4682c08a7a0100990c8",
+    "crates/pgl-core/src/arithmetic.rs": "e915cf39a1d3867c256bfe9f01b5c5ba77bb1cc71d4447b3533146303a9d7bea",
+    "crates/pgl-core/src/crt_field.rs": "a40943ab153be57973c83355434dad7bbfc965b9d322edb0f00a8545d5bf44fd",
+    "crates/pgl-core/src/lib.rs": "243ae4481ae22ac0ab9cbbd456c8e2f898490493a42cd04653dc776e6e807aa8",
+    "crates/pgl-core/src/paper_params.rs": "fa5330c67c20f0e370f191f2bd6816d1fbb1ef01a8e2ceae6f32344ebf5909dd",
+    "crates/pgl-core/src/polynomial.rs": "2c40fcff38e523bf6e93d271b8cb91d54d24a18800a966de62ad3687bae2e350",
+    "crates/pgl-core/src/protocol.rs": "9384c98df241c33a6ad523dbbf8387af7e87b458cf7353f0e9eadc44fe0ea933",
+    "crates/pgl-core/src/r1cs.rs": "c2331dc4e8e003b408b40aee664fb6ce3faed1e9edb259702fc975b442021fc5",
+    "crates/pgl-core/src/sampling.rs": "6d1c13d2bdb8640ddf71159906130f28b14c83e8213db24190d2e065f849d5d2",
+    "crates/pgl-core/src/scalar.rs": "572bdae18f586c2df682a0eaf186bcc999927413682f1f30bc149a0d0d93bc84",
+    "crates/pgl-core/src/transcript.rs": "b5d4a9cc22716f24a67f3e84194ffaae1d682053329108366ebc29e115b4fd58",
+    "crates/pgl-core/tests/crt_field.rs": "117d99383b6107fda6cc26e964e3c04d5c657131312ba1508132cec752b16473",
+    "crates/pgl-core/tests/paper_profiles.rs": "fb04b67f2744d8c4f9626c8f3efab6b97229e6cd7d28106c9cdaec6ab579f637",
+    "crates/pgl-core/tests/r1cs.rs": "3814cd166a95f07ec8a80736693412127b6e6f66d2fbaccb4c96482016388ded",
+    "crates/pgl-core/tests/reference.rs": "73141c60951a229687c13574943529e4f7dfb92f3fa4833b2748e02f884dba4a",
+    "crates/pgl-core/tests/sampling.rs": "13abdc82a37cabe137eecb31d889a2e4f0b1717fb9c1c78a0edc2d6da961503a",
+    "crates/pgl-core/tests/wide_arithmetic.rs": "252a47b147fd8bf0c0834fc20da28503714928fbad7c3aae25229a6b43b6c865",
+    "crates/pgl-fold/examples/figure2_r1cs.rs": "051fc56501b3799d8c608386b72cf431d9cba098f284a1d73708089da18a2ffb",
+    "crates/pgl-fold/examples/support/mod.rs": "2e91b85ad551893463939bc7a8ebbe5a72f43a23945f703194fd95cb5bb9ea48",
+    "crates/pgl-fold/src/common.rs": "463b97b9ac10778e7f7a13d611de6f4cc028ab5b86b587a12495b58fa1bbf2f8",
+    "crates/pgl-fold/src/lib.rs": "a2b3407d1b50f8fc986f889f080c1d4e1dff77d0312d75321cc6b9074bbf84ea",
+    "crates/pgl-fold/src/messages.rs": "7277ac54286ba7e0bcc19a601375f4d2f005f7c631a9f2a364e7e7a1e9c0eb02",
+    "crates/pgl-fold/src/prover.rs": "2425b8cc0bdf1ef1f35f4ea888b9bb46800c29fb47828d2cdbc6110ad66ccea3",
+    "crates/pgl-fold/src/quotient.rs": "26807816c2a1df73c73c530293ce1824d8e5f6ee719785c30c14bd2261f9a2db",
+    "crates/pgl-fold/src/tests.rs": "c356c57fe03a503e9fc2fccbf307d4b39bf8b36e6108884832bd4034d4c26394",
+    "crates/pgl-fold/src/verifier.rs": "2c1e120ff174ac8dffc8a42d1e8bd5cec86b396e890e8489e807944b8f672f90",
+    "crates/pgl-fold/tests/paper_fold.rs": "b55543d70fda0e750436700278ccf0cf27dd75c78f0d50bc73f17b23d6b08492",
+    "crates/pgl-core/Cargo.toml": "54f84fe4c5a85fa801b4698d883f2f828111fc247d053d82d183857a9392e7d2",
+    "crates/pgl-fold/Cargo.toml": "c8f02a8204f81e63f1c792b74dd23301205613095fcd0b089d68b0639a4c10ca"
+  },
+  "rustc": "rustc 1.95.0 (59807616e 2026-04-14)",
+  "cargo": "cargo 1.95.0 (f2d3ce0bd 2026-03-21)",
+  "platform": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+  "machine": "arm64",
+  "cpu": "Apple M4 Pro",
+  "physical_memory_bytes": "51539607552",
+  "physical_cores": "14",
+  "logical_cores": "14",
+  "rustflags": "",
+  "build": "Cargo release; no custom features; one proving thread; no CPU affinity",
+  "widths": [
+    16,
+    64,
+    256,
+    1024
+  ],
+  "profiles": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5
+  ],
+  "measured_repetitions": 3,
+  "warmups_per_process": 1,
+  "randomness": "/dev/urandom; uniformly sampled public key coefficients and independent live challenges",
+  "challenge_domains": "C64,3,48 and diagonal Fq4; d_prime=16",
+  "measurement": "Instant wall-clock scopes; /usr/bin/time -l whole-process maximum resident set size in bytes",
+  "full_paper_sizes_run": false,
+  "extrapolation": false,
+  "status": "completed",
+  "completed_utc": "2026-12-18T13:34:46.988800+00:00",
+  "post_measurement_documentation_changes": [
+    {
+      "file": "crates/pgl-core/src/crt_field.rs",
+      "scope": "documentation comments only; no executable code changed",
+      "measured_source_archive": "benchmarks/measured/source-snapshot/crates/pgl-core/src/crt_field.rs",
+      "measured_sha256": "a40943ab153be57973c83355434dad7bbfc965b9d322edb0f00a8545d5bf44fd",
+      "final_sha256": "d1e3b178f3ef5c667b9cbfd1252603cb523e2fa677f5bd6b2961afb0012ef056"
+    },
+    {
+      "file": "crates/pgl-core/src/paper_params.rs",
+      "scope": "documentation comments only; no executable code changed",
+      "measured_source_archive": "benchmarks/measured/source-snapshot/crates/pgl-core/src/paper_params.rs",
+      "measured_sha256": "fa5330c67c20f0e370f191f2bd6816d1fbb1ef01a8e2ceae6f32344ebf5909dd",
+      "final_sha256": "58d0170866da4ff918f35578d7fe02902d268bf0563e969f2292299da6cd6e43"
+    },
+    {
+      "file": "crates/pgl-fold/src/prover.rs",
+      "scope": "documentation comments only; no executable code changed",
+      "measured_source_archive": "benchmarks/measured/source-snapshot/crates/pgl-fold/src/prover.rs",
+      "measured_sha256": "2425b8cc0bdf1ef1f35f4ea888b9bb46800c29fb47828d2cdbc6110ad66ccea3",
+      "final_sha256": "4aa7e2ba340c613ab7515fd2f1b31147aa77c01e2e778ee870c147117d675bda"
+    }
+  ]
+}

@@ -13,6 +13,7 @@ pub struct ProtocolParams {
     pub folded_bound: i128,
     pub base: i128,
     pub challenge_l1_bound: i128,
+    pub challenge_coefficient_bound: i128,
     pub max_cycles: u64,
 }
 fn mul(a: i128, b: i128) -> Result<i128> {
@@ -25,7 +26,39 @@ fn as_int(a: usize) -> Result<i128> {
     i128::try_from(a).map_err(|_| Error::ArithmeticOverflow)
 }
 impl ProtocolParams {
+    /// Figure 2 alone. Bootstrapping, range-proof and cycle fields are metadata
+    /// here and do not restrict the standalone folding API.
+    pub fn validate_fold(&self) -> Result<()> {
+        RingContext::new(self.ring.q, self.ring.n)?;
+        if self.witness_width == 0
+            || self.commitment_rank == 0
+            || self.fold_arity == 0
+            || self.relation_degree < 2
+            || self.fresh_bound < 0
+            || self.main_bound < 0
+            || self.challenge_l1_bound <= 0
+            || self.challenge_coefficient_bound <= 0
+        {
+            return Err(Error::InvalidParameter(
+                "invalid folding dimensions or bounds".into(),
+            ));
+        }
+        let t = self.challenge_l1_bound;
+        let fresh_coefficient = add(mul(add(mul(2, as_int(self.fold_arity)?)?, -1)?, t)?, 1)?;
+        let required = add(
+            mul(t, self.main_bound)?,
+            mul(fresh_coefficient, self.fresh_bound)?,
+        )?;
+        if self.folded_bound < required || self.folded_bound > (self.ring.q as i128) / 2 {
+            return Err(Error::InvalidParameter(
+                "folded bound violates the honest norm recurrence or centered range".into(),
+            ));
+        }
+        Ok(())
+    }
+
     pub fn validate(&self) -> Result<()> {
+        self.validate_fold()?;
         RingContext::new(self.ring.q, self.ring.n)?;
         if !self.witness_width.is_power_of_two()
             || self.commitment_rank == 0
@@ -45,7 +78,7 @@ impl ProtocolParams {
         }
         if self.main_bound <= 0
             || self.folded_bound <= self.main_bound
-            || self.folded_bound > i128::from(self.ring.q) / 2
+            || self.folded_bound > (self.ring.q as i128) / 2
             || self.base < 2
             || self.challenge_l1_bound <= 0
         {
@@ -111,6 +144,6 @@ pub struct MainAccumulator {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RangeAccumulator {
     pub commitment: Commitment,
-    pub point: Vec<u64>,
+    pub point: Vec<u128>,
     pub value: Ring,
 }

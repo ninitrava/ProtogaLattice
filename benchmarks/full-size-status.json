@@ -1,0 +1,62 @@
+[
+  {
+    "profile": 0,
+    "target_log2_mN": 27,
+    "k": 1,
+    "raw_key_coefficient_bytes": 79456894976,
+    "physical_memory_bytes": 51539607552,
+    "status": "not_run_key_alone_exceeds_physical_memory",
+    "runtime_seconds": null,
+    "extrapolated": false
+  },
+  {
+    "profile": 1,
+    "target_log2_mN": 27,
+    "k": 2,
+    "raw_key_coefficient_bytes": 81604378624,
+    "physical_memory_bytes": 51539607552,
+    "status": "not_run_key_alone_exceeds_physical_memory",
+    "runtime_seconds": null,
+    "extrapolated": false
+  },
+  {
+    "profile": 2,
+    "target_log2_mN": 27,
+    "k": 3,
+    "raw_key_coefficient_bytes": 115964116992,
+    "physical_memory_bytes": 51539607552,
+    "status": "not_run_key_alone_exceeds_physical_memory",
+    "runtime_seconds": null,
+    "extrapolated": false
+  },
+  {
+    "profile": 3,
+    "target_log2_mN": 30,
+    "k": 1,
+    "raw_key_coefficient_bytes": 635655159808,
+    "physical_memory_bytes": 51539607552,
+    "status": "not_run_key_alone_exceeds_physical_memory",
+    "runtime_seconds": null,
+    "extrapolated": false
+  },
+  {
+    "profile": 4,
+    "target_log2_mN": 30,
+    "k": 2,
+    "raw_key_coefficient_bytes": 652835028992,
+    "physical_memory_bytes": 51539607552,
+    "status": "not_run_key_alone_exceeds_physical_memory",
+    "runtime_seconds": null,
+    "extrapolated": false
+  },
+  {
+    "profile": 5,
+    "target_log2_mN": 30,
+    "k": 3,
+    "raw_key_coefficient_bytes": 927712935936,
+    "physical_memory_bytes": 51539607552,
+    "status": "not_run_key_alone_exceeds_physical_memory",
+    "runtime_seconds": null,
+    "extrapolated": false
+  }
+]

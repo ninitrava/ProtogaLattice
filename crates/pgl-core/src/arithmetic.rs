@@ -5,30 +5,23 @@ pub type Witness = Vec<IntegerPolynomial>;
 pub type SmallChallenge = IntegerPolynomial;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Ring(pub Vec<u64>);
+pub struct Ring(pub Vec<u128>);
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RingContext {
-    pub q: u64,
+    pub q: u128,
     pub n: usize,
 }
 impl RingContext {
-    pub fn new(q: u64, n: usize) -> Result<Self> {
-        if q < 3 || q > (1u64 << 31) || q % 2 == 0 || !n.is_power_of_two() {
+    pub fn new(q: u128, n: usize) -> Result<Self> {
+        if !n.is_power_of_two() || !crate::scalar::supported_prime(q) {
             return Err(Error::InvalidParameter(
-                "expected odd prime q < 2^31 and power-of-two N".into(),
+                "expected a small prime below 2^31 or a certified paper-profile prime, and power-of-two N".into(),
             ));
-        }
-        let mut d = 3;
-        while d * d <= q {
-            if q % d == 0 {
-                return Err(Error::InvalidParameter("modulus is not prime".into()));
-            }
-            d += 2;
         }
         Ok(Self { q, n })
     }
     pub fn validate(&self, a: &Ring) -> Result<()> {
-        if self.q < 3 || self.q > (1u64 << 31) || self.q % 2 == 0 || !self.n.is_power_of_two() {
+        if self.q < 3 || self.q >= (1u128 << 80) || self.q % 2 == 0 || !self.n.is_power_of_two() {
             return Err(Error::InvalidParameter(
                 "invalid reference ring context".into(),
             ));
@@ -50,7 +43,7 @@ impl RingContext {
     pub fn constant(&self, a: i128) -> Ring {
         let mut v = vec![0; self.n];
         if self.n > 0 {
-            v[0] = a.rem_euclid(i128::from(self.q)) as u64;
+            v[0] = a.rem_euclid(self.q as i128) as u128;
         }
         Ring(v)
     }
@@ -65,7 +58,7 @@ impl RingContext {
         }
         let r = Ring(
             a.iter()
-                .map(|&x| x.rem_euclid(i128::from(self.q)) as u64)
+                .map(|&x| x.rem_euclid(self.q as i128) as u128)
                 .collect(),
         );
         self.validate(&r)?;
@@ -77,43 +70,41 @@ impl RingContext {
             .iter()
             .map(|&x| {
                 if x > self.q / 2 {
-                    i128::from(x) - i128::from(self.q)
+                    x as i128 - (self.q as i128)
                 } else {
-                    i128::from(x)
+                    x as i128
                 }
             })
             .collect())
     }
-    pub fn fadd(&self, a: u64, b: u64) -> u64 {
-        ((u128::from(a) + u128::from(b)) % u128::from(self.q)) as u64
-    }
-    pub fn fsub(&self, a: u64, b: u64) -> u64 {
-        ((u128::from(a % self.q) + u128::from(self.q) - u128::from(b % self.q))
-            % u128::from(self.q)) as u64
-    }
-    pub fn fmul(&self, a: u64, b: u64) -> u64 {
-        ((u128::from(a) * u128::from(b)) % u128::from(self.q)) as u64
-    }
-    pub fn fpow(&self, mut a: u64, mut exponent: usize) -> u64 {
-        let mut out = 1;
-        while exponent > 0 {
-            if exponent & 1 == 1 {
-                out = self.fmul(out, a);
-            }
-            exponent >>= 1;
-            if exponent > 0 {
-                a = self.fmul(a, a);
-            }
+    pub fn fadd(&self, a: u128, b: u128) -> u128 {
+        let sum = a + b;
+        if sum >= self.q {
+            sum - self.q
+        } else {
+            sum
         }
-        out
     }
-    pub fn finv(&self, a: u64) -> Result<u64> {
+    pub fn fsub(&self, a: u128, b: u128) -> u128 {
+        if a >= b {
+            a - b
+        } else {
+            self.q - (b - a)
+        }
+    }
+    pub fn fmul(&self, a: u128, b: u128) -> u128 {
+        crate::mul_mod(a, b, self.q)
+    }
+    pub fn fpow(&self, a: u128, exponent: u128) -> u128 {
+        crate::scalar::pow_mod(a, exponent, self.q)
+    }
+    pub fn finv(&self, a: u128) -> Result<u128> {
         if a == 0 || a >= self.q {
             return Err(Error::InvalidParameter(
                 "inverse requires a canonical nonzero scalar".into(),
             ));
         }
-        let inverse = self.fpow(a, (self.q - 2) as usize);
+        let inverse = self.fpow(a, self.q - 2);
         if self.fmul(a, inverse) != 1 {
             return Err(Error::InvalidParameter("scalar is not invertible".into()));
         }
@@ -139,7 +130,7 @@ impl RingContext {
                 .collect(),
         ))
     }
-    pub fn scale(&self, a: &Ring, b: u64) -> Result<Ring> {
+    pub fn scale(&self, a: &Ring, b: u128) -> Result<Ring> {
         self.validate(a)?;
         if b >= self.q {
             return Err(Error::InvalidProof("noncanonical scalar".into()));

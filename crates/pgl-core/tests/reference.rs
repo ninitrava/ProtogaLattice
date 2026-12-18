@@ -15,7 +15,7 @@ fn poly(ctx: &RingContext, terms: &[(Vec<usize>, i128)], variables: usize) -> Mu
 }
 #[test]
 fn field_domain_and_canonical_encoding() {
-    for q in [0, 1, 2, 9, 15, 341, 561, 1u64 << 32] {
+    for q in [0, 1, 2, 9, 15, 341, 561, 1u128 << 32] {
         assert!(RingContext::new(q, 4).is_err());
     }
     for n in [0, 3, 6] {
@@ -203,14 +203,14 @@ fn weighted_rows_use_most_significant_bit_first() {
 #[test]
 fn mle_and_coefficient_identity_match_boolean_sum() {
     let ctx = context();
-    let table = (0..8u64)
+    let table = (0..8u128)
         .map(|i| Ring(vec![i, 2 * i + 1, 3 * i + 2, 4 * i + 3]))
         .collect::<Vec<_>>();
     let point = [5, 9, 17];
     let mut sum = ctx.zero();
     for (i, value) in table.iter().enumerate() {
         let bits = (0..3)
-            .map(|j| ((i >> (2 - j)) & 1) as u64)
+            .map(|j| ((i >> (2 - j)) & 1) as u128)
             .collect::<Vec<_>>();
         sum = ctx
             .add(
@@ -249,7 +249,7 @@ fn line_polynomial_agrees_at_every_field_point() {
             .map(|(&x, y)| ctx.fadd(x, ctx.fmul(alpha, ctx.fsub(y, x))))
             .collect::<Vec<_>>();
         assert_eq!(
-            evaluate_univariate(&ctx, &g, &ctx.constant(i128::from(alpha))).unwrap(),
+            evaluate_univariate(&ctx, &g, &ctx.constant(alpha as i128)).unwrap(),
             mle_ring(&ctx, &table, &point).unwrap()
         );
     }
@@ -268,6 +268,7 @@ fn params_check_integer_cycle_inequalities() {
         folded_bound: 139,
         base: 12,
         challenge_l1_bound: 2,
+        challenge_coefficient_bound: 2,
         max_cycles: 5,
     };
     params.validate().unwrap();

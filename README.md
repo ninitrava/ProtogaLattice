@@ -1,43 +1,44 @@
-# ProtogaLattice v4 — Rust folding backbone
+# ProtogaLattice Figure 2
 
-A modular Rust reference for **Relaxed Folding**, **Bootstrapping**, and the **Folding Range Proof**, composed into a complete Fold–Boot–Range cycle.
+Standalone Rust reference implementation of the relaxed folding backbone in
+Figure 2, page 17, of the supplied ProtogaLattice v4 manuscript. This workspace
+contains `pgl-core` and `pgl-fold`; it does not integrate bootstrapping or a range
+proof.
 
-This implementation follows only the supplied ProtogaLattice v4 manuscript. It returns pending main and range accumulators. No decider or final argument backend is included.
-
-## Run
+The starting repository already contained a working small-parameter folding
+implementation in `crates/pgl-fold`, rather than an empty placeholder. This
+workspace extends that implementation with exact 70/74-bit arithmetic, all
+twelve Section 6.1 parameter profiles, a sparse R1CS adapter, a multiplication
+circuit compiler, and separate validation/folding timing scopes.
 
 ```sh
 cargo test --workspace
-cargo run -p pgl-cycle --example two_cycles
+cargo test --workspace --release
+cargo clippy --workspace --all-targets -- -D warnings
 cargo doc --workspace --no-deps
 ```
 
-The example performs two cycles with independent prover/verifier paths and matching transcript traces. The reference uses small prime moduli, checked integer arithmetic, a deterministic fixture key and scripted interactive challenges. It is a starting implementation, not a secure parameter profile or a Fiat–Shamir implementation.
+The prover and verifier return a **pending accumulator**. The verifier performs
+Figure 2's immediate checks; a successful call is not a terminal proof of the
+original statements. The implementation is variable-time reference code.
 
-## Structure
+- [Protocol and architecture](docs/figure2.md)
+- [Parameters and source provenance](docs/parameters.md)
+- [Challenge domains and exact sampling](docs/challenges.md)
+- [Benchmark scope and results](benchmarks/README.md)
+- [Validation record](docs/validation.md)
+- [R1CS adapter](crates/pgl-core/src/r1cs.rs)
+- [Prover](crates/pgl-fold/src/prover.rs) and [verifier](crates/pgl-fold/src/verifier.rs)
 
-| Crate | Responsibility |
-|---|---|
-| [pgl-core](crates/pgl-core/src/lib.rs) | Ring/integer arithmetic, commitments, polynomial relations, MLEs, parameters and transcript interface |
-| [pgl-fold](crates/pgl-fold/src/lib.rs) | Figure 2: rerandomization, quotient ideal and relaxed folding |
-| [pgl-boot](crates/pgl-boot/src/lib.rs) | Figure 3: signed digit decomposition, recomposition and relaxed bootstrapping |
-| [pgl-range](crates/pgl-range/src/lib.rs) | Figure 5: exact ternary gadgets, sumcheck, line checks and side accumulation |
-| [pgl-cycle](crates/pgl-cycle/src/lib.rs) | Proposition 1: public context, initialization, cycle coordination and finite horizon |
+The supplied PDF and the original repository's source files are unchanged.
 
-Start with the [implementation guide](docs/implementation-backbone.md), the [shared API contracts](docs/rust-api.md), and the [two-cycle example](crates/pgl-cycle/examples/two_cycles.rs).
+Run a measured R1CS example with live uniform challenges and OS-random key:
 
-The [validation record](docs/validation.md) reports 29 passing Rust tests and the two-cycle reference run.
+```sh
+cargo run --release -p pgl-fold --example figure2_r1cs -- --profile 2 --width 256 --repetitions 3
+```
 
-The original [protocol specification](research/review-protogalattice-v4-20261215/implementation/specification.md), [architecture](research/review-protogalattice-v4-20261215/implementation/architecture.md), and [test plan](research/review-protogalattice-v4-20261215/implementation/test-plan.md) remain available as dated design records. The Rust backbone has the narrower folding-only scope described above.
+`--width` is the actual number of ring witness elements. The profile's nominal
+paper dimension is reported separately. See the benchmark report for sizes
+that could not be run and the exact timing boundaries.
 
-## Reference boundary
-
-The modular field backend currently supports prime q below 2^31; witness arithmetic uses checked i128 coefficients. The paper's 70/74-bit profiles need a separate arithmetic backend. The reference uses dense matrices, sparse symbolic polynomials and a small-cube sumcheck; it is not optimized for the paper's large workloads.
-
-Remaining integration work includes a certified strong sampling set, cryptographic setup/challenge generation, a specified interactive or cryptographic transcript backend, untrusted-proof codecs, large-modulus arithmetic and streaming storage. No concrete security or zero-knowledge claim is made by this prototype.
-
-## Source version and earlier evidence
-
-The source is the 35-page `ProtogaLattice_v4 (1).pdf`, SHA-256 `4c9536f1b9d0c25eac7722be67ffa1de3b9633fe15b3e6bf8167c92cd20ee3b6`. See the [source identity](research/review-protogalattice-v4-20261215/source/README.md).
-
-Earlier research artifacts are retained under `research/`; they are not Rust dependencies. To rerun their Python checks, use `python3 scripts/check.py`. The recorded parameter audit is unchanged; no new estimator run is claimed for this reference implementation.
