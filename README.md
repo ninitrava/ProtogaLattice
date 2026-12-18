@@ -1,8 +1,8 @@
 # ProtogaLattice v4 — Rust folding backbone
 
-A modular Rust reference for **Relaxed Folding**, **Relaxed Bootstrapping**, and the **Folding Range Proof**, composed into a complete Fold–Boot–Range cycle.
+A modular Rust reference for **Relaxed Folding**, **Bootstrapping**, and the **Folding Range Proof**, composed into a complete Fold–Boot–Range cycle.
 
-This implementation follows only the supplied ProtogaLattice v4 manuscript and the architecture/specification produced in this chat. It returns pending main and range accumulators. No decider or final argument backend is included.
+This implementation follows only the supplied ProtogaLattice v4 manuscript. It returns pending main and range accumulators. No decider or final argument backend is included.
 
 ## Run
 
