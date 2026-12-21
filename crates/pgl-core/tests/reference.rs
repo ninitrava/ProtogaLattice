@@ -118,6 +118,11 @@ fn commitment_homomorphism_and_prefix() {
         row.push(ctx.constant(7));
     }
     extended.ensure_prefix(&key).unwrap();
+    assert_eq!(extended.commit_padded(&ctx, &w1).unwrap(), commitments[0]);
+    assert!(extended.commit(&ctx, &w1).is_err());
+    assert!(key
+        .commit_padded(&ctx, &pad_witness(&ctx, &w1, 3).unwrap())
+        .is_err());
     assert_eq!(
         extended
             .commit(&ctx, &pad_witness(&ctx, &w1, 3).unwrap())

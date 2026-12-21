@@ -24,6 +24,28 @@ pub struct TranscriptEvent {
     pub label: &'static str,
     pub data: Vec<u8>,
 }
+impl TranscriptEvent {
+    pub fn message(label: &'static str, data: &[u8]) -> Self {
+        frame_event(0, label, data)
+    }
+
+    pub fn challenge(label: &'static str, challenge: &Challenge) -> Self {
+        match challenge {
+            Challenge::Small(value) => {
+                let mut bytes = Vec::new();
+                put_len(&mut bytes, value.len());
+                for x in value {
+                    bytes.extend_from_slice(&x.to_le_bytes());
+                }
+                frame_event(1, label, &bytes)
+            }
+            Challenge::Scalar(value) => frame_event(2, label, &value.to_le_bytes()),
+            Challenge::Ring(value) => {
+                frame_event(3, label, &encode_rings(std::slice::from_ref(value)))
+            }
+        }
+    }
+}
 /// Deterministic interactive challenge tape for tests. This is not Fiat–Shamir.
 /// The event log contains a type tag and explicit label/data length framing.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -54,8 +76,10 @@ impl ScriptedTranscript {
     pub fn remaining(&self) -> usize {
         self.tape.len() - self.position
     }
-    fn record(&mut self, tag: u8, label: &'static str, data: &[u8]) {
-        self.events.push(frame_event(tag, label, data));
+    fn record_challenge(&mut self, label: &'static str) {
+        self.events
+            .push(TranscriptEvent::challenge(label, &self.tape[self.position]));
+        self.position += 1;
     }
 }
 impl Transcript for ScriptedTranscript {
@@ -63,7 +87,7 @@ impl Transcript for ScriptedTranscript {
         self.domain.clone()
     }
     fn absorb(&mut self, label: &'static str, data: &[u8]) -> Result<()> {
-        self.record(0, label, data);
+        self.events.push(TranscriptEvent::message(label, data));
         Ok(())
     }
     fn challenge_ring(&mut self, label: &'static str) -> Result<Ring> {
@@ -76,8 +100,7 @@ impl Transcript for ScriptedTranscript {
             }
             None => return Err(Error::InvalidProof("test challenge tape exhausted".into())),
         };
-        self.position += 1;
-        self.record(3, label, &encode_rings(std::slice::from_ref(&value)));
+        self.record_challenge(label);
         Ok(value)
     }
     fn challenge_small(&mut self, label: &'static str) -> Result<SmallChallenge> {
@@ -90,13 +113,7 @@ impl Transcript for ScriptedTranscript {
             }
             None => return Err(Error::InvalidProof("test challenge tape exhausted".into())),
         };
-        let mut bytes = Vec::new();
-        put_len(&mut bytes, value.len());
-        for &x in &value {
-            bytes.extend_from_slice(&x.to_le_bytes());
-        }
-        self.position += 1;
-        self.record(1, label, &bytes);
+        self.record_challenge(label);
         Ok(value)
     }
     fn challenge_scalar(&mut self, label: &'static str) -> Result<u128> {
@@ -109,12 +126,11 @@ impl Transcript for ScriptedTranscript {
             }
             None => return Err(Error::InvalidProof("test challenge tape exhausted".into())),
         };
-        self.position += 1;
-        self.record(2, label, &value.to_le_bytes());
+        self.record_challenge(label);
         Ok(value)
     }
 }
-pub(crate) fn frame_event(tag: u8, label: &'static str, data: &[u8]) -> TranscriptEvent {
+fn frame_event(tag: u8, label: &'static str, data: &[u8]) -> TranscriptEvent {
     let mut frame = vec![tag];
     put_len(&mut frame, label.len());
     frame.extend_from_slice(label.as_bytes());

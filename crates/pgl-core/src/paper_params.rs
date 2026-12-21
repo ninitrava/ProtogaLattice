@@ -152,7 +152,8 @@ impl PaperProfile {
     }
 }
 
-/// Table 2's remaining composition metadata. Figure 2 does not implement RP.
+/// Table 2's extension degree. Figure 5 as printed uses base-field
+/// challenges, which is the variant implemented in `pgl-range`.
 pub const RANGE_EXTENSION_DEGREE: usize = 2;
 pub const RANGE_EXTENSION_LOG_BLOCKS: usize = 5;
 pub const MAIN_TERNARY_DIGITS: usize = 14;

@@ -12,3 +12,11 @@ version = "0.1.0"
 dependencies = [
  "pgl-core",
 ]
+
+[[package]]
+name = "pgl-range"
+version = "0.1.0"
+dependencies = [
+ "pgl-core",
+ "pgl-fold",
+]

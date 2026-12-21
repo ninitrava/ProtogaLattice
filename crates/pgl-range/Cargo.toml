@@ -1,9 +1,11 @@
 [package]
 name = "pgl-range"
-version = "0.1.0"
-edition = "2021"
-license = "MIT OR Apache-2.0"
-description = "Small-parameter interactive reference for the ProtogaLattice v4 folding range proof"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
 
 [dependencies]
-pgl-core = { path = "../pgl-core" }
+pgl-core.workspace = true
+
+[dev-dependencies]
+pgl-fold.workspace = true

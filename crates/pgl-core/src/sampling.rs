@@ -1,7 +1,7 @@
 //! Exact uniform challenge sampling for the user-specified Figure 2 variant.
 //! The bounded ball is sampled by integer counting/unranking, without bias.
 //! OS randomness is used for live executions. Injected sources exist for tests.
-use crate::{crt_field::CrtField, transcript::frame_event, *};
+use crate::{crt_field::CrtField, *};
 use std::cmp::Ordering;
 use std::io::{BufReader, Read};
 
@@ -324,7 +324,7 @@ impl<R: RandomSource> Transcript for InteractiveTranscript<R> {
                 ))
             }
         };
-        self.events.push(frame_event(0, label, data));
+        self.events.push(TranscriptEvent::message(label, data));
         Ok(())
     }
     fn challenge_ring(&mut self, label: &'static str) -> Result<Ring> {
@@ -343,12 +343,10 @@ impl<R: RandomSource> Transcript for InteractiveTranscript<R> {
         }
         let value = self.field.embed(&coefficients)?;
         self.stage = next;
-        self.events.push(frame_event(
-            3,
-            label,
-            &encode_rings(std::slice::from_ref(&value)),
-        ));
-        self.tape.push(Challenge::Ring(value.clone()));
+        let challenge = Challenge::Ring(value.clone());
+        self.events
+            .push(TranscriptEvent::challenge(label, &challenge));
+        self.tape.push(challenge);
         Ok(value)
     }
     fn challenge_small(&mut self, label: &'static str) -> Result<SmallChallenge> {
@@ -366,12 +364,10 @@ impl<R: RandomSource> Transcript for InteractiveTranscript<R> {
         } else {
             Stage::Y(index + 1)
         };
-        let mut bytes = (value.len() as u64).to_le_bytes().to_vec();
-        for c in &value {
-            bytes.extend_from_slice(&c.to_le_bytes());
-        }
-        self.events.push(frame_event(1, label, &bytes));
-        self.tape.push(Challenge::Small(value.clone()));
+        let challenge = Challenge::Small(value.clone());
+        self.events
+            .push(TranscriptEvent::challenge(label, &challenge));
+        self.tape.push(challenge);
         Ok(value)
     }
     fn challenge_scalar(&mut self, _: &'static str) -> Result<u128> {

@@ -1,7 +1,8 @@
 # Parameters and provenance
 
-Construction source: the supplied 35-page `ProtogaLattice_v4 (1).pdf`, Figure 2
-(page 17), Definition 5, Lemma 2, Theorems 2–3, and Section 6.1 (pages 20–21).
+The construction follows the supplied 35-page `ProtogaLattice_v4 (1).pdf`,
+Figure 2 (page 17), Definition 5, Lemma 2, Theorems 2–3, Section 6.1 (pages
+20–21), and Appendix C.1–C.2, including Figure 5 (page 28).
 PDF SHA-256:
 `4c9536f1b9d0c25eac7722be67ffa1de3b9633fe15b3e6bf8167c92cd20ee3b6`.
 
@@ -30,6 +31,11 @@ Common parameters are `N=64`, `B=1`, `T=48`, `k'=2`, `b=6912`, and
 The full profiles have `m=n=2^21` or `2^24`. Smaller circuit tests must explicitly
 report their actual `m,n`; changing those dimensions does not measure a full
 paper workload.
+
+The [Figure 5 implementation](figure5.md) derives 14 incoming and 17 folded
+limbs for every profile. Padding to 32 blocks gives 32 or 35 sumcheck rounds
+at the nominal dimensions. The range proof uses the base-field challenges
+specified in Appendix C.2. The Table 2 extension degree `u=2` remains metadata.
 
 ## Exact modulus choices
 

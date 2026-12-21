@@ -1,0 +1,151 @@
+   Compiling pgl-range v0.1.0 (/Users/anca/Documents/ChatGPT/PGL-Implem/crates/pgl-range)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.73s
+     Running unittests src/lib.rs (target/debug/deps/pgl_core-97f0a23c86d6b63c)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/crt_field.rs (target/debug/deps/crt_field-01e02bd2ea211a49)
+
+running 4 tests
+test malformed_elements_and_unsupported_domains_are_rejected ... ok
+test diagonal_generator_and_embedding_agree_in_every_component ... ok
+test field_operations_and_nonzero_difference_inverses_survive_embedding ... ok
+test factors_and_crt_idempotents_match_the_selected_ring ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
+
+     Running tests/paper_profiles.rs (target/debug/deps/paper_profiles-90e6e9186529f0e6)
+
+running 2 tests
+test all_paper_profiles_close_the_integer_norm_cycle ... ok
+test exact_implementation_primes_have_complete_lucas_certificates ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/r1cs.rs (target/debug/deps/r1cs-d687439954cc2ca8)
+
+running 6 tests
+test descriptor_binds_matrices_shape_and_ring ... ok
+test explicit_matrices_match_the_declared_equation_and_preserve_zero ... ok
+test multiple_inputs_compile_to_explicit_wires_without_constant_convention ... ok
+test malformed_matrices_witnesses_and_circuits_fail_without_panicking ... ok
+test generated_multiplication_circuit_has_nonconstant_ternary_witness ... ok
+test affine_compilation_commutes_with_ring_evaluation ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/reference.rs (target/debug/deps/reference-61fed983e452fb6f)
+
+running 10 tests
+test params_check_integer_cycle_inequalities ... ok
+test integer_overflow_and_challenge_bounds_are_errors ... ok
+test transcript_challenge_types_and_frames_are_unambiguous ... ok
+test mle_and_coefficient_identity_match_boolean_sum ... ok
+test field_domain_and_canonical_encoding ... ok
+test weighted_rows_use_most_significant_bit_first ... ok
+test commitment_homomorphism_and_prefix ... ok
+test negacyclic_products_match_integer_reference ... ok
+test line_polynomial_agrees_at_every_field_point ... ok
+test polynomial_substitution_and_degree_boundaries ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/sampling.rs (target/debug/deps/sampling-00a0220444c4d5ca)
+
+running 4 tests
+test exhaustive_unranking_is_a_bijection_onto_tiny_balls ... ok
+test rejection_sampling_masks_high_bits_and_rejects_the_modulus ... ok
+test exact_large_counts_match_independent_integer_results ... ok
+test live_transcript_enforces_schedule_domains_and_replays ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/wide_arithmetic.rs (target/debug/deps/wide_arithmetic-73f08e65b501038c)
+
+running 4 tests
+test scalar_transcript_encoding_retains_bits_above_64 ... ok
+test standalone_fold_ignores_boot_range_and_horizon_fields ... ok
+test full_width_products_and_inverses_match_independent_arithmetic ... ok
+test degree_64_negacyclic_product_matches_exact_coefficient_reference ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running unittests src/lib.rs (target/debug/deps/pgl_fold-adaa9c30940b104b)
+
+running 6 tests
+test tests::canonical_division_certificates_and_reversed_orientation ... ok
+test tests::honest_prover_rejects_false_fresh_input ... ok
+test tests::oversized_degree_is_rejected_before_y_is_drawn ... ok
+test tests::quotient_mutation_changes_pending_equation_without_claiming_immediate_rejection ... ok
+test tests::malformed_message_and_out_of_bound_challenge_are_rejected ... ok
+test tests::quadratic_and_degree_five_multifold_preserve_the_exact_equation ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/paper_fold.rs (target/debug/deps/paper_fold-ee871975358b0b19)
+
+running 4 tests
+test altered_inputs_are_rejected_before_challenges ... ok
+test altered_polynomial_is_detected_by_independent_output_equation ... ok
+test degree_five_quotients_work_for_all_arities_at_paper_moduli ... ok
+test r1cs_full_ring_moduli_and_ranks_for_each_arity ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.41s
+
+     Running tests/sampler_fold.rs (target/debug/deps/sampler_fold-593b9080883caf9a)
+
+running 2 tests
+test coefficient_bound_is_checked_even_when_l1_bound_holds ... ok
+test configured_uniform_sampler_round_trips_all_arities ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.81s
+
+     Running unittests src/lib.rs (target/debug/deps/pgl_range-6571f7c35185f995)
+
+running 14 tests
+test tests::reject_invalid_parameters_before_allocating_tables ... ok
+test tests::cycle_still_requires_both_evaluations ... ok
+test tests::singleton_cube_and_live_transcript_order ... ok
+test tests::coefficient_ring_mle_identity_and_gadget_padding ... ok
+test tests::rejects_false_honest_inputs_and_bad_challenges ... ok
+test tests::reject_invalid_shapes_openings_and_challenge_domains ... ok
+test tests::honest_round_trip_and_actual_integer_growth ... ok
+test tests::pending_claim_still_requires_an_opening ... ok
+test tests::verifier_checks_terminal_and_each_line_endpoint_before_challenging ... ok
+test tests::malformed_and_altered_messages_fail_immediate_checks ... ok
+test tests::empty_fresh_batch_and_zero_field_challenges ... ok
+test tests::fold_inputs_omit_every_output_term ... ok
+test tests::every_round_matches_the_literal_boolean_sum ... ok
+test layout::tests::exact_intervals_and_boundaries ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/paper_range.rs (target/debug/deps/paper_range-30244baa1916c114)
+
+running 3 tests
+test standalone_fold_layout_at_65536_coefficients ... ok
+test full_profiles_derive_exact_gadgets_and_round_counts ... ok
+test fold_then_batched_range_on_both_primes_and_all_arities ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.76s
+
+   Doc-tests pgl_core
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests pgl_fold
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests pgl_range
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

@@ -199,9 +199,17 @@ impl CommitmentKey {
         Ok(())
     }
     pub fn commit(&self, ctx: &RingContext, w: &Witness) -> Result<Commitment> {
-        self.validate(ctx)?;
         if w.len() != self.width() {
             return Err(Error::Dimension("commitment witness width".into()));
+        }
+        self.commit_padded(ctx, w)
+    }
+    /// Commit to a prefix followed by implicit zeros, as in Appendix C.1.
+    /// The full key is still validated, including the unused columns.
+    pub fn commit_padded(&self, ctx: &RingContext, w: &Witness) -> Result<Commitment> {
+        self.validate(ctx)?;
+        if w.len() > self.width() {
+            return Err(Error::Dimension("padded commitment witness width".into()));
         }
         let v = embed_witness(ctx, w)?;
         let mut output = Vec::with_capacity(self.rank());

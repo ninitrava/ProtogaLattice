@@ -1,5 +1,7 @@
 # Challenge domains and sampling
 
+## Figure 2
+
 This is the user's explicit refinement of the Figure 2 challenge domains. All
 twelve profiles use `N=64`, `d'=16`, `c_max=3`, and `T=48`:
 
@@ -9,6 +11,18 @@ twelve profiles use `N=64`, `d'=16`, `c_max=3`, and `T=48`:
   copy of `F_(q^4)` in `Rq`. They do not multiply integer witnesses.
 - Draws are independent. Live execution uses buffered `/dev/urandom` reads.
   Fixed seeds and scripted tapes are confined to regression tests.
+
+## Figure 5
+
+[`RangeTranscript`](../crates/pgl-range/src/transcript.rs) uses the same ball
+for the independent challenges χ_d, χ′, χ₀, …, χ_k in the cycle variant.
+The standalone proof uses a separate transcript domain and omits χ′, leaving
+k + 2 short challenges. The transcript samples each coordinate
+of τ and the sumcheck point, the batching scalar ρ and the final line challenge
+α uniformly in ℤq by masked-bit rejection. In particular, Figure 5's α and
+Figure 2's α have distinct domains and transcript labels. The
+[protocol notes](figure5.md) give the full message order and explain the
+difference from the extension-field estimate in Table 2.
 
 ## Uniform bounded-ball sampling
 

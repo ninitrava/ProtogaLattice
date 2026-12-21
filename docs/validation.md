@@ -1,6 +1,54 @@
 # Validation record
 
-Final validation on the recorded Apple M4 Pro / Rust 1.95.0 environment:
+## Figures 2 and 5
+
+The workspace passed all 59 tests in both debug and release builds with
+Rust 1.95.0. Formatting, Clippy on all targets and rustdoc passed with
+warnings denied for Clippy and rustdoc. Reproduce the checks with
+
+```sh
+cargo fmt --all -- --check
+cargo test --locked --workspace
+cargo test --locked --workspace --release
+cargo clippy --workspace --all-targets -- -D warnings
+RUSTDOCFLAGS='-D warnings' cargo doc --locked --workspace --no-deps
+```
+
+The 17 tests for [Figure 5 and the standalone proof](figure5.md) include a direct Boolean-sum
+comparison at five distinct field points for every degree-four round on a
+small two-witness batch. They cover the empty fresh batch, two successive
+side updates, the coefficient-to-ring MLE identity, malformed messages,
+both line endpoints and the distinction between immediate and deferred checks.
+
+The standalone tests independently evaluate the sumcheck without the folded
+witness and check the integer update. They reject extra folded evaluations
+in the standalone proof and missing ones in the cycle proof. The layout
+test covers the key dimensions and growth bounds for k = 1, 2, 3. The
+single-step benchmarks for [k = 1](../benchmarks/fold-inputs/README.md)
+and [k = 3](../benchmarks/fold-inputs/k3/README.md) check both transcript
+replays, the Fold output and the updated side opening at 65,536 coefficients
+per input.
+
+The [integration tests](../crates/pgl-range/tests/paper_range.rs) derive the
+full layouts of all twelve profiles. They execute Figures 2 and 5 at m = 2
+for k = 1, 2, 3 with deterministic test randomness. Separate live runs of
+`figure5` at m = 4 used OS randomness, N = 64 and 13 sumcheck rounds.
+All three runs checked both transcript replays, the Figure 2 output equation,
+and the side commitment, evaluation and norm.
+
+| Profile | k | q bits | Rank | Extended width |
+|---|---|---|---|---|
+| 0 | 1 | 70 | 37 | 128 |
+| 1 | 2 | 70 | 38 | 128 |
+| 2 | 3 | 74 | 54 | 128 |
+
+These are functional checks at reduced widths. The reported Figure 2
+benchmark timings below exclude the range proof.
+
+## Earlier Figure 2 benchmark snapshot
+
+The following logs were recorded on the Apple M4 Pro with Rust 1.95.0 before
+the addition of Figure 5.
 
 | Check | Result | Evidence |
 |---|---|---|
