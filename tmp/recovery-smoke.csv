@@ -1,0 +1,2 @@
+profile,target_log2_mN,k,q_bits,kappa,N,m,n,trial,fixture_setup_s,sampler_setup_s,input_validation_s,folding_s,total_prover_s,verifier_s,output_check_s,proof_encoding_bytes,raw_key_bytes
+2,27,3,74,54,64,16,15,0,0.079389208,0.000301542,0.076581750,0.026597667,0.103179459,0.010746542,0.054181208,10624,884736

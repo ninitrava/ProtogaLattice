@@ -23,7 +23,7 @@
 <a href=#23 id=23 data-nosnippet>23</a>        <span class="string">"fold/context"</span>,
 <a href=#24 id=24 data-nosnippet>24</a>        transcript,
 <a href=#25 id=25 data-nosnippet>25</a>    )<span class="question-mark">?</span>;
-<a href=#26 id=26 data-nosnippet>26</a>    <span class="kw">let </span>delta = ctx.from_integer(<span class="kw-2">&amp;</span>small(params, <span class="string">"fold/delta"</span>, transcript)<span class="question-mark">?</span>)<span class="question-mark">?</span>;
+<a href=#26 id=26 data-nosnippet>26</a>    <span class="kw">let </span>delta = rerandomization_challenge(params, <span class="string">"fold/delta"</span>, transcript)<span class="question-mark">?</span>;
 <a href=#27 id=27 data-nosnippet>27</a>    <span class="kw">let </span>deltas = delta_vector(ctx, <span class="kw-2">&amp;</span>delta, incoming.beta.len())<span class="question-mark">?</span>;
 <a href=#28 id=28 data-nosnippet>28</a>    <span class="kw">if </span>proof.f_coefficients.len() != incoming.beta.len() {
 <a href=#29 id=29 data-nosnippet>29</a>        <span class="kw">return </span><span class="prelude-val">Err</span>(Error::Dimension(<span class="string">"rerandomization coefficient count"</span>.into()));
@@ -32,7 +32,7 @@
 <a href=#32 id=32 data-nosnippet>32</a>        ctx.validate(value)<span class="question-mark">?</span>;
 <a href=#33 id=33 data-nosnippet>33</a>    }
 <a href=#34 id=34 data-nosnippet>34</a>    transcript.absorb(<span class="string">"fold/F"</span>, <span class="kw-2">&amp;</span>encode_rings(<span class="kw-2">&amp;</span>proof.f_coefficients))<span class="question-mark">?</span>;
-<a href=#35 id=35 data-nosnippet>35</a>    <span class="kw">let </span>alpha = ctx.from_integer(<span class="kw-2">&amp;</span>small(params, <span class="string">"fold/alpha"</span>, transcript)<span class="question-mark">?</span>)<span class="question-mark">?</span>;
+<a href=#35 id=35 data-nosnippet>35</a>    <span class="kw">let </span>alpha = rerandomization_challenge(params, <span class="string">"fold/alpha"</span>, transcript)<span class="question-mark">?</span>;
 <a href=#36 id=36 data-nosnippet>36</a>    <span class="kw">let </span>beta = update_beta(ctx, <span class="kw-2">&amp;</span>incoming.beta, <span class="kw-2">&amp;</span>deltas, <span class="kw-2">&amp;</span>alpha)<span class="question-mark">?</span>;
 <a href=#37 id=37 data-nosnippet>37</a>    <span class="kw">let </span><span class="kw-2">mut </span>f = <span class="macro">vec!</span>[incoming.error.clone()];
 <a href=#38 id=38 data-nosnippet>38</a>    f.extend_from_slice(<span class="kw-2">&amp;</span>proof.f_coefficients);

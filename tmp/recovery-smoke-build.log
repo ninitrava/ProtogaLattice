@@ -1,0 +1,4 @@
+   Compiling pgl-core v0.1.0 (/Users/anca/Documents/ChatGPT/PGL-Implem/crates/pgl-core)
+   Compiling pgl-fold v0.1.0 (/Users/anca/Documents/ChatGPT/PGL-Implem/crates/pgl-fold)
+    Finished `release` profile [optimized] target(s) in 0.92s
+     Running `tmp/recovery-target/release/examples/figure2_r1cs --profile 2 --width 16 --repetitions 1`

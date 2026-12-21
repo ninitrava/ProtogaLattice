@@ -3,36 +3,11 @@
 version = 3
 
 [[package]]
-name = "pgl-boot"
-version = "0.1.0"
-dependencies = [
- "pgl-core",
- "pgl-fold",
-]
-
-[[package]]
 name = "pgl-core"
 version = "0.1.0"
 
 [[package]]
-name = "pgl-cycle"
-version = "0.1.0"
-dependencies = [
- "pgl-boot",
- "pgl-core",
- "pgl-fold",
- "pgl-range",
-]
-
-[[package]]
 name = "pgl-fold"
-version = "0.1.0"
-dependencies = [
- "pgl-core",
-]
-
-[[package]]
-name = "pgl-range"
 version = "0.1.0"
 dependencies = [
  "pgl-core",

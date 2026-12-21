@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"struct":["MultiplicationCircuit","MultiplyGate","R1csRelation","R1csRow","SparseTerm"]};

@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/pgl-core", "crates/pgl-fold", "crates/pgl-boot", "crates/pgl-range", "crates/pgl-cycle"]
+members = ["crates/pgl-core", "crates/pgl-fold"]
 resolver = "2"
 
 [workspace.package]
@@ -10,5 +10,3 @@ version = "0.1.0"
 [workspace.dependencies]
 pgl-core = { path = "crates/pgl-core" }
 pgl-fold = { path = "crates/pgl-fold" }
-pgl-boot = { path = "crates/pgl-boot" }
-pgl-range = { path = "crates/pgl-range" }

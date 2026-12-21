@@ -1,0 +1,2554 @@
+               ProtogaLattice: Lattice-based Algebraic Folding
+
+                           David Balbás1 , Anca Nitulescu2 , and Maxime Plançon3
+                                        1
+                                            ETH Zürich, Zurich, Switzerland
+                                               2
+                                                 Input Output, France
+                                             3
+                                               Input Output, Switzerland
+
+
+
+      Abstract. Folding schemes are gaining traction recently as they are suited to prove streaming com-
+      putations with low memory footprint. In particular, there has been a growing interest in post-quantum
+      folding schemes for more expressive relations, and with improved proof sizes. While the landscape is
+      vast, every lattice-based construction, such as Latticefold+, (Super)Neo, and Cyclo, heavily relies on
+      the sumcheck protocol. Sumcheck gives efficient proving times, but the verifier circuits become very
+      large, partially because of the many random oracle invocations required. When folding sequential com-
+      putations, this significantly increases the recursive overhead, as the prover must run the verification at
+      every iteration.
+      We present ProtogaLattice, a lattice-based algebraic folding scheme for general high-degree polynomial
+      relations that deviates from the sumcheck approach to reduce verifier circuit complexity. We decouple
+      the algebraic backbones from the range proofs as separate reductions of knowledge. Our contributions
+      are two-fold: (i) a relaxed folding backbone that combines multiple instances into an accumulator for
+      a bounded number of iterations, and (ii) a witness bootstrapping backbone that reduces accumulator
+      norms for non-linear relations to unlock unbounded-depth folding.
+      To obtain an end-to-end folding scheme, we batch the range proofs for folding and bootstrapping into a
+      single protocol per cycle—combining Neo’s ternary sumcheck for fresh witnesses with Cyclo’s extension
+      commitment for accumulators. ProtogaLattice achieves efficient multi-folding and has amortized proof
+      size of under 45 KiB per witnesses and a hash complexity of only 39 random oracle calls per full cycle,
+      amortizing down to 13 random oracle calls per fresh witness for folding arity k “ 3.
+
+
+1   Introduction
+
+Folding schemes, first introduced by Nova [26], allow one to accumulate multiple instances of an NP relation
+into a single small instance while preserving satisfiability. As a better alternative to classical recursive proof
+systems, such techniques unlock efficient instantiations of incrementally verifiable computation (IVC) [38] or
+proof-carrying data (PCD) [15].
+    Folding schemes are formalized via the reduction of knowledge abstraction [25]: a folding scheme for
+k instances is simply a reduction of knowledge from a product relation Ξ ˚ ˆ Ξ k Ñ Ξ ˚ , allowing one to
+aggregate k instances of a relation Ξ into a single instance for an accumulation relation Ξ ˚ that captures
+their joint validity. To construct IVC, the prover can fold a sequence of computation steps into a single
+accumulator instance whose size remains essentially fixed, which leads to memory-efficient proving. At the
+end of the computation, it suffices to prove knowledge of a witness for the final Ξ ˚ instance.
+    Folding schemes are characterized by their expressiveness, which is essentially the class of relations that
+they can fold. Given a witness w and an instance t, a general relation takes the form
+
+                                   Ξ “ tpt, wq : f pwq “ 0 ^ t “ cmpwqu ,
+
+where f is a polynomial map of total degree at most d, and cm is an additive homomorphic commitment
+scheme. Depending on the form of f , a folding scheme may capture standard constraint systems used in
+succinct arguments such as R1CS, Plonkish, CCS, or even arbitrary polynomial constraints. Generally,
+supporting large d and arbitrary polynomial maps f is preferred as it enables more efficient arithmetizations,
+improving the practicality and reducing the commitment key sizes of the scheme.
+The Landscape of Folding Schemes. Without aiming to be exhaustive1 , we categorize folding schemes
+into two main families:
+
+    Algebraic folding schemes define the folding step as a closed algebraic transformation on the relation
+itself, so each fold is implemented by evaluating and linearly combining polynomial constraints on the
+relation witnesses directly. Then, the verifier combines the instances leveraging an additively homomorphic
+commitment scheme. Examples include Nova [26] and FLIP-and-Prove [34] for quadratic relations, and
+Protostar [10] and Protogalaxy [17] for high-degree, arbitrary polynomial relations.
+
+    Sumcheck-based folding schemes such as Hypernova [27] or FLI [21] phrase the folding as a claim about
+a big polynomial (or about products of multilinear polynomials) and then use the sumcheck protocol to
+reduce the claim to a small number of scalar checks, so the heavy lifting is in the interactive polynomial
+reduction rather than in an algebraic gadget. This is also the approach taken by all existing lattice-based
+folding schemes2 including Latticefold [8], Latticefold+ [9], Neo/SuperNeo [32], and Cyclo [20] for high-degree
+customizable constraint systems (CCS).
+
+   None of the above approaches is strictly better than the other. On the one hand, algebraic schemes give
+very structured accumulators, are more succinct, and, in general, have cheaper per-step verification (in part
+due to their round efficiency and few random oracle calls), resulting in smaller recursive overheads for IVC.
+On the other hand, sumcheck-based schemes enjoy linear proving time in k for multi-folding (k ą 1).
+
+
+Lattice-based Folding. Due to their plausible post-quantum security and their ability to support smaller
+(64-bit) fields natively, lattice-based folding schemes have seen significant research activity in recent years.3
+All existing lattice-based folding schemes for high-degree relations work over rings of the form Rq “
+Zq rXs{pΦq for a cyclotomic polynomial Φ “ X N ` 1 and follow the same high-level recipe:
+
+1. Start from a degree-d relation that can be captured by products of multilinear polynomials, such as
+   CCS [37]. Define witnesses wi for these relations with low norm, that is, }wi } ď B for some bound B.
+2. Commit to the wi ’s to be folded using Ajtai commitments [1], which are additively homomorphic and
+   binding for low-norm committed vectors. In addition, use a range proof to show that the committed wi ’s
+   satisfy the norm bound }wi } ď B.
+3. Reduce, via the sumcheck protocol, the initial degree-d relation to a series of evaluation claims about
+   multilinear (i.e., degree-1) polynomials. These claims are generally captured as a linearized relation (e.g.,
+   Linearized CCS).
+4. Decompose the witnesses in some basis b to control the norm growth induced by the folding as needed.
+
+    This elegant approach has been proven to be successful, but it is currently the only recipe for building
+lattice-based folding schemes with practical performance that are expressive enough to capture high-degree
+relations. However, it has two important limitations that appear intrinsic to the reliance on sumchecks.
+First, the high-degree relation used needs to be sumcheck-friendly. This prevents one from folding arbitrary
+transcripts determined by polynomial constraints, such as in algebraic folding schemes [10,17], which are more
+versatile and enable native folding of Plonkish and lookup relations without translation overheads. Second,
+sumcheck leads to large transcripts, many random oracle calls (e.g., Latticefold+ reports around 100 RO
+calls), and therefore a complex verifier circuit. When used in an IVC construction, all verifier operations,
+including evaluations of hash functions, have to be encoded in the prover circuit, which is a significant source
+of inefficiency.
+1
+  In particular, for readability we are omitting families of folding schemes that do not rely on additively homomorphic
+  commitments such as [12,11].
+2
+  Except for Lova [19], an algebraic folding scheme for the subset sum problem over the integers.
+3
+  We remark that lattice-based folding techniques have also been applied to realize other families of constructions,
+  such as SNARKs [6,22,23,33,13,24], polynomial commitments [2,16,30], and generally, range proofs.
+
+
+                                                          2
+1.1   Our Contributions
+Considering the state of the art in lattice-based folding schemes, our work addresses the following question:
+Can we build a lattice-based algebraic folding scheme that:
+                (i) is round-efficient,
+               (ii) expressive for high-degree relations,
+              (iii) and supports an unbounded number of folding iterations?
+    We introduce ProtogaLattice, a new algebraic folding tool for folding arbitrary polynomial relations
+from lattice-based assumptions. Our new algebraic folding techniques offer small proofs, low verifier circuit
+complexity, and the ability to capture general high-degree polynomial constraints natively—covering R1CS,
+CCS, and (following [10,17]) committed transcripts of special-sound protocols such as Plonkish or lookup
+arithmetizations. We also present a novel method for norm control, a witness bootstrapping protocol, that
+replaces the witness decomposition needed in sumcheck folding schemes. Our bootstrapping tool can be paired
+with our (bounded-norm) folding to unlock unbounded-depth folding composition for IVC applications.
+    Overall, our work displays a fresh, unexplored route towards building efficient lattice-based folding,
+challenging the assumption that sumcheck-based techniques are the only viable approach.
+    We present a modular framework (Section 4) decoupling the relaxed folding and relaxed bootstrapping
+backbones from the folding range proofs, modeled as reductions of knowledge [25].
+A lattice-based folding backbone for polynomial relations. Our first and main result, which we
+introduce in Section 5.2, is a relaxed folding backbone PGL-Fold for arbitrary polynomial relations defined
+over the ring Rq “ Zq rXs{pX N ` 1q for a power-of-two N .
+                                                                                                   acc
+    Our folding backbone is a relaxed reduction of knowledge mapping pΞf,n,B qk ˆ Ξf,n,γacc
+                                                                                              Ñ Ξf,n,γ  1 in the
+                                                                                                    acc
+completeness direction. Here, Ξf,n,B is the relation for fresh witnesses of norm at most B, and Ξf,n,γ     is the
+accumulator relation of norm at most γ.
+    Our starting point is an attempt to adapt the techniques of algebraic folding schemes over groups, such
+as Protogalaxy [17], to the ring setting. In Protogalaxy, an accumulator w0 and k fresh witnesses w1 , . . . , wk
+are linearly combined into an accumulator w˚ using (univariate) Lagrange polynomials over a domain H of
+size k ` 1. Soundness and completeness rely on algebraic relations modulo the vanishing polynomial of H.
+Translating this to lattices, however, fails due to the norm expansion of the accumulator w˚ that results from
+evaluating the Lagrange polynomials. In particular, when using Ajtai commitments [1] where t “ Aw mod q
+                                                                                       κˆm
+is a homomorphic commitment to a small w P Rm            q for a public matrix A P Rq       , the commitment
+is no longer binding for w with large norm. As a workaround, we combine witnesses using multivariate
+polynomials instead. For this to work, we develop an analogous algebraic machinery using ideals over the
+ring Rq rY0 , . . . , Yk´1 s and the corresponding Gröbner basis theory. We provide a more detailed technical
+overview in Section 5.1.
+    This gives us a relaxed folding scheme whose extractor only recovers relaxed openings (up to a small
+invertible slack factor), using just three random oracle calls for the algebraic backbone. For soundness to
+hold, our scheme requires the prover to provide a folding range proof for the fresh input witnesses and the
+incoming accumulator.
+    In Section C, we instantiate a single batched range proof (PGL-RP) that closes each fold-and-bootstrap
+cycle at once: it packs the balanced ternary decompositions of both the incoming accumulator w0 and the
+intermediate folding accumulator w1 into a single Cyclo extension commitment [20] and checks ternarity and
+consistency together with the fresh witnesses in one batched sumcheck [32], cutting range-proof rounds and
+communication nearly in half. Additive folding absorbs the resulting claims into a linear side accumulator
+  RP
+ΞB  RP
+       whose norm grows linearly with the folding depth, while rerandomizing its evaluation point along
+a line keeps the check linear. Our framework admits a broad class of folding range proofs, so any future
+improvement on these schemes for lattices, such as an algebraic range proof with fewer rounds, could be
+plugged in to reduce the verifier circuit of ProtogaLattice even further.
+Norm control via witness bootstrapping. Our folding scheme can be iterated multiple times, but
+eventually the norm of the accumulator will grow too large to continue folding. Our second result (Section 5.3)
+
+
+                                                       3
+is a relaxed bootstrapping backbone PGL-Boot for reducing the norm of accumulators obtained from folding,
+whose range proof is batched together with that of the folding step (Proposition 1). This protocol can be
+used after one or several folding iterations, when the norm reaches the upper bound, to reset the running
+accumulator before continuing with more folding steps. Concretely, our bootstrapping protocol is a relaxed
+                                      acc        acc
+reduction of knowledge mapping Ξf,n,γ     1 Ñ Ξf,n,γ , where the output norm bound γ is smaller than the input
+                1
+norm bound γ .
+    Deviating from the approach of using linearized relations, and in general, of using sumcheck as a lin-
+earization tool, presents one major challenge: reducing the norm via a linear decomposition of the witness,
+as done in Latticefold, Latticefold+, and Neo, does not work. The main reason is indeed that the relations
+satisfied by our accumulators are not linear.
+    Let us illustrate this. Given a linear relation f pwq “ Mw “ e and t “ cmpwq, if we split w “ w1 ` bw2
+where w1 , w2 have smaller norm, we can simply give t1 , t2 , e1 , and e2 to the verifier and have it check that
+t “ t1 ` bt2 , as well as that e “ e1 ` be2 , since
+
+                           e “ Mw “ Mpw1 ` bw2 q “ Mw1 ` bMw2 “ e1 ` be2 .
+
+Crucially, the relation between the new error vectors e1 , e2 and the original error e is linear and easily
+verifiable. If f pwq is not a linear function, as in our case, this no longer holds: cross-terms appear, and
+proving that the claimed errors e1 , e2 are correct becomes a challenge.
+    On input an accumulator witness with norm bound γ 1 , our bootstrapping protocol PGL-Boot returns one
+                                 1
+with norm bound Opk 1 T pγ 1 q1{k q, where k 1 ě 2 is the decomposition arity (with k 1 “ 2 already giving the
+best trade-off in practice). The bootstrapping verifier only needs one random oracle call for the algebraic
+backbone, while its range proof is amortized into the single PGL-RP invocation at the end of the cycle.
+Concrete efficiency. In Section 6.1, we instantiate ProtogaLattice at 128-bit security for witnesses of 227
+and 230 Zq -elements, targeting both R1CS (degpf q “ 2) and high-degree (degpf q “ 5) constraints. Table 1
+summarizes the amortized proof size per fresh ternary witness across a complete fold-and-bootstrap cycle
+(PGL-Fold, PGL-Boot, and the single batched PGL-RP). Notably, each cycle uses only 39 random oracle calls
+at 227 (42 at 230 )—just 4 from the algebraic backbones—amortizing down to 13 random oracle calls per
+fresh witness for k “ 3.
+
+
+                                    Amortized Proof Size per Witness (KiB)
+                Witness Size                                                         RO / cyc
+                                     degpf q “ 2 (R1CS)             degpf q “ 5
+                                  k“1     k“2      k“3      k“1      k“2      k“3
+                  27
+                2 Zq -elems       94.1     49.2    42.2     111.6    64.0     69.4       39
+                230 Zq -elems     99.2     51.8    44.0     116.7    66.6     71.2       42
+
+Table 1. Amortized proof size per fresh ternary witness (in KiB) and Fiat–Shamir random oracle calls per cycle
+for ProtogaLattice at 128-bit security (k1 “ 2), covering PGL-Fold, PGL-Boot, and the batched PGL-RP. Fresh input
+commitments are excluded, as in [32,20]. Full parameters and breakdowns are given in Section 6.1 (Table 3).
+
+
+
+
+2     Preliminaries
+
+2.1   Notation
+
+We denote by N the set of natural numbers ě 0. We denote the security parameter by λ P N. We call a
+function ϵ negligible, denoted ϵpλq “ neglpλq, if ϵpλq “ Opλ´c q for every constant c ą 0, and call a function
+ppλq polynomial, denoted polypλq, if ppλq “ Opλc q for some constant c ą 0. We say that an algorithm is
+
+
+                                                       4
+probabilistic polynomial time (PPT) if it consumes randomness and its running time is bounded by some
+ppλq “ polypλq. For a finite set S, x Ð$ S denotes sampling x uniformly at random in S. For an algorithm A,
+we write y Ð Apxq for the output of A on input x. For n, m P N with n ď m, rn, ms is the set tn, n`1, . . . , mu,
+and rns is the set r1, ns. We denote vectors and matrices using bold fonts. For a vector x, xi denotes its
+i-th component, and for a matrix M, Mi,j denotes its pi, jq-th entry. We write 0k and 1k for the vectors of
+k zeros and ones respectively. We also write 0kˆk and Ikˆk for the zero matrices and the identity matrices
+of dimension k ˆ k respectively. Given two strings x, y, we denote their concatenation by x|y. We use the
+notation Ξ to denote an efficiently decidable binary relation. For pairs px, wq P Ξ we call x the statement
+and w the witness. We write Ξ “ tpx; wq : ppx, wqu to describe an NP relation. For ease in notation, we
+sometimes include the statement x as a part of the witness and omit it, i.e. Ξ “ tw : ppwqu. We denote the
+infinity norm simply by the operator || ¨ || “ || ¨ ||8 .
+
+
+2.2     Reductions of Knowledge
+
+We review the reductions of knowledge framework [25]. We adapt the definition from prior works [32,22]
+and, as is necessary in the lattice setting, decouple the relations used for completeness from those used for
+soundness (extraction).
+
+Definition 1 (Reduction of Knowledge). Let Ξ1 , Ξ2 be relations, called the folding relations, and let
+Ξ11 , Ξ21 be relations, called the extraction relations, satisfying Ξi Ď Ξi1 for i P t1, 2u. A reduction of knowledge
+from Ξ1 Ñ Ξ2 in the completeness direction and Ξ11 Ð Ξ21 in the soundness direction is a tuple of three PPT
+algorithms pG, P, Vq defined as follows:
+
+– Gp1λ , 1ℓ q Ñ p: Takes a security parameter 1λ and a size bound 1ℓ and outputs public parameters p, which
+  we assume are input to all algorithms.
+– Ppt1 , w1 q Ñ pt2 , w2 q: Takes as input an instance-witness pair pt1 , w1 q and interactively reduces the task of
+  checking pt1 , w1 q P Ξ1 to the task of checking pt2 , w2 q P Ξ2 , or returns K.
+– Vpp, t1 q Ñ t2 : Takes as input an instance t1 and interactively reduces the task of checking t1 to the task of
+  checking a new instance t2 .
+
+    We write xP, Vypt1 , w1 q Ñ pt2 , w2 q to denote the interaction between P, V. The reduction must satisfy the
+following properties:
+
+Completeness. For any admissible set of parameters λ, ℓ P N, given p Ð Gp1λ , 1ℓ q and pt1 , w1 q Ð Appq
+ such that pt1 , w1 q P Ξ1 , the prover’s output instance must be equal to the verifier’s output instance t2 , and
+ PrrxP, Vypt1 , w1 q P Ξ2 s “ 1.
+Knowledge soundness. For any expected PPTadversary A, there exists an expected poly-time extractor E
+ with rewinding access to A such that if
+                                     »                ˇ                          fi
+                                                      ˇ p Ð Gp1λ , 1ℓ q
+                                                      ˇ                                  1
+                         ϵpAq :“ Pr–pt2 , w2 q P Ξ21 ˇˇ t1 Ð Appq                fl ě         ,
+                                                      ˇ pt2 , w2 q Ð xA, Vypt1 q      polypλq
+
+ then                           »                 ˇ                   fi
+                                                  ˇ p Ð Gp1λ , 1ℓ q
+                                                  ˇ
+                             Pr–pt1 , w1 q P Ξ11 ˇˇ t1 Ð Appq         fl ě ϵpAq ´ neglpλq.
+                                                  ˇ w1 Ð E A pp, t1 q
+
+Public coin. All verifier messages are bounded-length random messages, and the verifier does not use any
+ other random coins.
+
+
+                                                          5
+2.3     Cyclotomic rings
+
+Let N P N be a power of two. We denote by R :“ ZrXs{xX N ` 1y the power-of-two cyclotomic ring of
+dimension N . Let q ą 2 be a prime and denote by Rq :“ R{qR “ Zq rXs{xX N ` 1y where we represent
+                                                                                                         1
+Zq :“ t´tq{2u, . . . , tq{2uu. If q ” 1 ` 2d1 pmod 4d1 q for some d1 | N , it is well-known that Rq – FdqN {d1 via the
+Number Theoretic         Transform (NTT).
+    For f “ iPr0,N ´1s fi X i P Rq , we use cfpf q :“ pf0 , . . . , fN ´1 q P ZN
+                    ř
+                                                                                    q to denote the coefficient vec-
+tor of f , and ctpf q :“ f0 is the constant term of f . For a vector f P Rnq , we denote by cfpf q :“
+pcfpf0 qJ , . . . , cfpfn´1 qJ q P ZnˆN
+                                      q      the concatenation of the transposed coefficient vectors, and ctpf q “
+pctpf0 q, . . . , ctpfn´1 qq P Znq is the first column of cfpf q.
+
+
+2.4     Sampling Sets
+
+Definition 2 (Sampling sets, [14]). For an arbitrary ring R, a subset C of R is a sampling set if the
+difference of any two distinct elements in C is not a zero divisor. C is further a strong sampling set if the
+difference is also invertible.
+
+Example: For R :“ Rq where q is a prime, Zq Ď Rq is a strong sampling set as the difference of any two
+distinct elements in this set is invertible in Rq .
+
+Expansion Factor. To ensure that homomorphic commitments remain binding, we need a strong sampling
+set Csmall Ď Rq such that for every c P Csmall and any v̂ P R, the norm of cv̂ will not increase much compared
+to }v̂}8 . For c P Rq , we define its operator norm }c}op :“ supv̂PRzt0u }cˆv̂}8
+                                                                          }v̂}8 , and the expansion factor of
+Csmall Ď Rq as
+                                             }Csmall }op :“ max }c}op .                                    (1)
+                                                              cPCsmall
+
+
+Lemma 1 (Generalized Schwartz-Zippel [7]). Let f P Rďd rX1 , . . . , Xk s be a nonzero k-variate polyno-
+mial over a ring R with per-variable degree at most d, and let C Ď R be a sampling set.
+                                       dk
+   Then we have PrrÐ$C k rf prq “ 0s ď |C| .
+
+Lemma 2 (Lyubashevsky–Seiler, power-of-two case). Let N and d1 be powers of two with 1 ă d1 ď N ,
+and let q be a prime satisfying q “ 1 ` 2d1 mod 4d1 . Then in the ring Rq “ Zq rXs{pX N ` 1q we have the
+factorization
+                                             d1
+                                             ź         1
+                                   XN ` 1 “     pX N {d ´ ri q pmod qq,
+                                                  i“1
+                                          1
+                                      N {d
+for distinct ri P Fˆ
+                   q , so that each X      ´ ri is irreducible mod q.
+                                   řN ´1                                           1{d1               1
+Moreover, any non-zero ypXq “ i“0 yi X i P R is invertible in Rq if either }y}8 ă q?d1 or }y}2 ă q 1{d .
+
+
+2.5     Module SIS
+
+We recall the Module Short Integer Solution (MSIS) problem defined in [28,36,29,4]. We will focus on the
+ℓ8 -norm.
+
+Definition 3 (Module SIS with ℓ8 -norms [4]). Let R :“ ZrXs{pX N ` 1q and Rq :“ R{qR. On input
+A Ð$ Rκˆm
+        q  , the goal of the MSIS8,q
+                                 κ,m,B problem is to find a non-zero x P R
+                                                                          m
+                                                                            such that }x}8 ď B and
+Ax “ 0 over Rq .
+
+      With the right choice of parameters, we can obtain a MSIS8,q
+                                                               κ,m,B problem with 128 bits of security [18].
+
+
+                                                          6
+2.6     Ajtai Commitments
+Let R :“ ZrXs{pX N ` 1q and Rq :“ R{qR where q P N is a prime. The commitment CMκ,m,B introduced
+by [1] works as follows:
+– KeyGenCompκ, mq Ñ A: sample a random matrix A Ð$ Rκˆm
+                                                    q   .
+– CompA, xq Ñ cm: given x P Rm as input, where }x}8 ď B, and no randomness, output cmpxq :“
+  Ax mod q P Rκq .
+
+    Assuming that the MSIS problem MSIS8,qκ,m,2B is hard it follows that CMκ,m,B satisfies the binding prop-
+erty for inputs }x}8 ď B: Any adversary that can open a commitment cm to two different openings x1 , x2
+(with ℓ8 -norm at most B), computes x1 ´ x2 ‰ 0 which is a solution to the MSIS8,q   κ,m,2B problem where
+}x1 ´ x2 }8 ď 2B.
+    In our results, to argue knowledge soundness of the folding schemes based on Ajtai commitments, we
+need the commitments to satisfy a relaxed binding property as defined in [4,5].
+
+2.7     Relaxed Binding Commitment
+Let C Ă Rq be a strong sampling set with expansion factor T . We say that the pair p∆, xq P pC ´ Cq ˆ Rm
+is a B-weak opening of cm if ∆ ¨ cm “ Ax mod q and }x}8 ď B. Informally, a commitment is B-relaxed
+binding if it is infeasible to find two different B-weak openings for the same commitment. The Ajtai
+commitment is B-relaxed binding if MSIS8,q  κ,m,4T B is hard: an adversary that outputs two B-weak openings
+p∆1 , x1 q, p∆2 , x2 q for the same commitment such that ∆1 x2 ‰ ∆2 x1 breaks MSIS8,q
+                                                                                    κ,m,4T B .
+
+
+3     Warm-up: Algebraic Folding and Protogalaxy
+Before getting into technicalities and the description of ProtogaLattice, we provide some intuition by present-
+ing Protogalaxy, the (classical) algebraic folding scheme that served us as a starting point. We also introduce
+some notations that will be useful later. Protogalaxy [17] is a folding scheme which supports general poly-
+nomial relations.4 In a nutshell, it can fold k witnesses w1 , . . . , wk that satisfy a base polynomial relation
+defined by
+                                        !        ˇ                              )
+                                 Ξ :“ pt, wq ˇ t “ Compwq ^ f pwq “ 0n .                                      (2)
+                                                 ˇ
+
+for some polynomial map f “ pf1 , . . . , fn q : Fm Ñ Fn of degree d defined over a finite field F, and an additively
+homomorphic commitment scheme Comp¨q. Such witnesses are combined with an initial accumulator w0 into
+a fresh accumulator w˚ . Given w0 and then w1 , . . . , wk , the folding scheme works by defining a polynomial
+                                                               ÿ
+                                       W pXq “ L0 pXqw0 `          Li pXqwi
+                                                                iPrks
+
+where L0 pXq, . . . , Lk pXq are a basis of Lagrange polynomials over some domain H of size k ` 1. Then, given
+a random challenge γ P F sent by the verifier, the prover sets w˚ “ W pγq as the new accumulator. This
+strategy minimizes the number of rounds of interaction between prover and verifier, which, when compiled
+via Fiat-Shamir, results into fewer random oracle calls and smaller verifier circuits.
+    For both completeness and soundness, theśscheme critically relies on the fact that Lagrange polynomials
+behave as linear functions modulo ZpXq “ aPH pX ´ aq, the vanishing polynomial over H. In short, this
+enables the prover to provide a quotient of f pW pXqq, which the verifier can validate via a linear check. We
+state the linearity lemma from [17, Lemma 4.2], which we formulate for arbitrary domains:
+4
+    Protogalaxy actually supports folding of transcripts of special-sound protocols, and so does our scheme Proto-
+    gaLattice. For simplicity, here we introduce Protogalaxy for the case when special-sound protocol transcripts have
+    only one message, such as when folding vanilla R1CS or CCS. We refer to Section B.1 and [10,17] for details—the
+    extension is fairly straightforward.
+
+
+                                                           7
+Lemma 3. Let f : Fm Ñ F be a polynomial map and w1 , . . . , wk P Fm vectors. Let pLi qiPrks be the Lagrange
+basis over a domain H of size k and ZpXq the vanishing polynomial of H. Then, we have that
+                               ˜           ¸
+                                 k
+                                 ÿ              k
+                                                ÿ
+                             f     Li pXqwi “      Li pXqf pwi q mod ZpXq
+                                    i“1                i“1
+
+Proof. It suffices to show that ZpXq divides the polynomial given by
+                                          ˜            ¸
+                                            ÿk              ÿk
+                                HpXq “ f       Li pXqwi ´      Li pXqf pwi q.
+                                                i“1                i“1
+
+To see this, note that given any j P rks, and taking aj P H, we have that Lj paj q “ 1 and Li paj q “ 0 for any
+i P rks, i ‰ j. Therefore,
+                                           ˜              ¸
+                                             ÿk               ÿk
+                                Hpaj q “ f      Li paj qwi ´     Li paj qf pwi q
+                                                 i“1               i“1
+                                          “ f pLj paj qwj q ´ Lj paj qf pwj q “ 0
+
+As Hpaj q “ 0 for every j P rks, then ZpXq divides HpXq as claimed.                                             \
+                                                                                                                [
+
+Accumulators. The relation satisfied by the accumulator is Ξrand , a relaxed relation. The latter are customary
+in folding schemes, such as e.g. Relaxed R1CS [26,31] or Linearized CCS [27,8,32], but Protogalaxy has the
+peculiarity that accumulator relations are also high-degree relations. As opposed to witnesses, for which
+f pwq “ 0n , accumulators evaluate to a non-zero vector under f .
+    Formally, Protogalaxy can be stated as a reduction of knowledge Ξrand ˆ Ξ k Ñ Ξrand . We introduce the
+accumulator relation below.
+
+Definition 4 (Structured randomized relation). The generalized randomized relation Ξrand is the subset
+Ξrand Ď pC ˆ Ft ˆ Fq ˆ Fm s.t.
+                                                                   n
+                                  !`               ˘ ˇˇ            ÿ                    )
+                       Ξrand :“        pt, β, eq, w ˇ t “ Compwq ^   powi pβqfi pwq “ e
+                                                                         i“1
+
+                                         Ât                                    t
+where ppow1 pβq, . . . , pow2t pβqq :“     j“1 p1, βj q expands a seed β P F       of length t “ rlog ns.
+
+     Note that this relation compresses the “rows” of f pwq using a vector of randomizers β P Ft . To prevent
+the vector β from having size n, which would result in a linear-time verifier, Protogalaxy relies on the power
+monomials function powi . This is a form of compressing β into a vector of size log n which still enables
+efficient re-randomization. In ProtogaLattice, we use the same randomization structure, except over ring
+elements.
+
+
+4    Relations, Architecture and Range Proofs
+
+In this section, we present the relations and modular architecture of our folding scheme, illustrated in Figure 1.
+Because the algebraic folding and bootstrapping backbones presented in Section 5 only allow the extractor
+to recover relaxed openings, we formalize them as a Relaxed Folding Scheme (Definition 8) and a Relaxed
+Bootstrapping Scheme (Definition 9). To extract the actual openings, we need a range proof. For this, in
+Section 4.3 we define the Folding Range Proof module as a separate reduction of knowledge. Composing it
+with the previous steps yields a folding or bootstrapping scheme (Corollary 1). Besides, if we run folding
+and bootstrapping back-to-back we can batch both range proofs into a single folding cycle (Proposition 1).
+
+
+                                                             8
+4.1   Relations
+
+The two relations in Definition 5 below are the relations supported by ProtogaLattice. From a high-level,
+                                                                                   acc
+Ξf,n,B is the base relation (i.e., the relation satisfied by fresh witnesses) and Ξf,n,B is the accumulator
+relation, both restricted to Ajtai commitments over modules.
+
+Definition 5. Let q be a prime, Rq be a cyclotomic ring, κ, n, m, B be integers. Let A P Rκˆm  q    be an Ajtai
+commitment key and f : Rm     q  Ý
+                                 Þ   Ñ  R n
+                                          q be  a polynomial map  such that f p0 m q “ 0n . We define the input
+relation for the fresh witnesses as follows:
+                                #                                                           +
+                                   `           κ        m
+                                                          ˘   Aw “ t mod q, }w} ď B,
+                     Ξf,n,B :“       x “ t P Rq ; w P Rq :
+                                                              f pwq “ 0n
+
+And the relation for the accumulator as follows:
+                      $                                                                     ,
+                      ’
+                      &`                                              Aw “ t mod q, }w} ď B,/
+                                                                                            .
+                                                                       n
+              acc
+                                                             ˘
+           Ξf,n,B :“     x “ pt, β, eq P Rκ`log
+                                          q
+                                                n`1
+                                                    ; w P Rm
+                                                           q   :      ÿ                       .
+                      ’
+                      %                                                  powi pβqfi pwq “ e /
+                                                                                            -
+                                                                      i“1
+
+where powi pβq are as in Definition 4.
+   We omit the public parameters q, κ, m in the subscripts for the sake of readability.
+                                       acc
+    While the relations Ξf,n,B and Ξf,n,B    are our target statements, the extractors of our folding and boot-
+strapping backbones only recover a relaxed opening to the input commitments. More precisely, for an input
+                                                  acc
+commitment-witness pair pt, wq in Ξf,n,B or Ξf,n,B     , both extractors output a witness w satisfying Aw “ t
+pmod qq, but w itself is of arbitrarily large norm. Rather, our extractor outputs an invertible factor s P Rˆq
+with bounded operator norm such that }sw} ď B. Definition 6 captures the notion of relaxed opening for
+both fresh instances and accumulators.
+
+Expressing usual constraint systems. The notation t “ Aw and f pwq “ 0n expresses usual constraint
+systems such as R1CS and CCS without assuming any structure on them. As an example, we illustrate
+how R1CS translates to our relations. Let w “ px, win , 1q P Fm be a R1CS extended witness such that
+Lw ˝ Rw ´ Ow “ 0n for matrices L, R, O P Fnˆm . Then, we can express such a R1CS relation in our
+constraint system by simply denoting t “ cmpwq and letting fi pwq “ lTi w ¨ rTi w ´ oTi w for each i P rns,
+which is a degree-2 polynomial map.
+    We remark that the notation t “ Aw is actually a simplification, as we can actually fold transcripts
+of (committed) special-sound protocol transcripts as described in Protostar [10]. For these, we can fold
+committed transcripts pt0 , c1 , t1 , . . . , cµ , tµ q, where ti “ Awi and wi are the original prover messages. The
+advantage of these is that they additionally support complex Plonkish-like arithmetizations with lookups
+and range checks expressed in more rounds.
+
+Supporting field-native relations. ProtogaLattice is native to constraints expressed directly over the ring
+Rq , as the polynomial map f is defined over Rq . If the constraints are natively expressed over the field Fq
+instead, one needs to embed Fq constraints and witnesses into an equivalent formulation over rings. The
+naı̈ve approach is to embed each Fq element as a single Rq element. This is valid but somewhat wasteful (Rq
+elements are much larger than Fq elements), so Latticefold [8] instead embeds vectors a P Fdq into a single Rq
+element using the slots of the NTT transform. ProtogaLattice is fully compatible with this approach. Other
+lattice-based folding schemes, including SuperNeo [32] and Cyclo [20], use a clever embedding technique
+that enables them to run the sumcheck prover over the field instead of over the ring. ProtogaLattice can be
+adapted to support this embedding, at the cost of an additional reduction of knowledge as done in Cyclo [20,
+Section 2.6]. However, since ProtogaLattice does not run the sumcheck protocol for its folding backbone,
+whether such an approach is beneficial for ProtogaLattice is unclear.
+
+
+                                                         9
+4.2      Architecture of ProtogaLattice
+The architecture of our folding scheme (Figure 1) requires the fresh witnesses and the current accumulator
+witness to go through a folding range proof (Definition 7) to allow the extractor to recover the original
+committed values from the extracted relaxed openings of the folding and bootstrapping modules.
+   Let w0 denote the incoming accumulator witness and let w1 , . . . , wk denote the fresh witnesses. Infor-
+mally, our relaxed folding and bootstrapping modules relax the norm constraint }w} ď B to }sw} ď B for
+an invertible s P Rˆq with }s}op ď ϱ (Definition 6), while leaving f unchanged. Conversely, a folding range
+proof (Definition 7) recovers the tight bounds }wj } ď B and }w0 } ď γ from relaxed openings. Rather than
+                                                                                RP
+adding range constraints to f , the range proof maintains a side accumulator ΞB  RP
+                                                                                    to absorb any auxiliary
+commitments and claims it introduces.
+Definition 6. We use the notations of Definition 5 and let ϱ ě 1. We define the two relaxed relations for
+                  fold                             acc
+fresh witnesses (Ξf,n,B,ϱ ) and for accumulators (Ξf,n,B,ϱ ):
+                            fold                                       acc
+                           Ξf,n,B,ϱ  :“                               Ξf,n,B,ϱ  :“
+                           $´                  ¯              ,       $´       `          ˘             ¯     ,
+                           ’
+                           ’
+                           ’   x  “  t; pw,  sq   :           /
+                                                              /
+                                                              /       ’
+                                                                      ’   x “    t, β,  e   ;   pw,  sq    :  /
+                                                                                                              /
+                           ’                                  /       ’                                       /
+                                    κ           m         ˆ
+                                                                      ’        κ              t               /
+                                                                            R            R             R
+                           ’                                  /
+                           ’
+                           ’
+                           ’ t P  R q , w  P R  q  , s P Rq , /
+                                                              /
+                                                              /
+                                                                      ’
+                                                                      ’
+                                                                      ’
+                                                                      ’ t P    q , β   P      q ,  e P    q , /
+                                                                                                              /
+                                                                                                              /
+                                                                                                              /
+                           ’                                  /       ’          m              ˆ             /
+                                                                        w P Rq , s P Rq ,
+                           ’
+                           &                                  /
+                                                              .       ’
+                                                                      ’                                       /
+                                                                                                              /
+                                 }s}op ď ϱ,                     ,
+                                                                      ’
+                                                                      &                                       /
+                                                                                                              .
+                           ’
+                           ’
+                           ’     Aw   “  t mod    q,
+                                                              /
+                                                              /
+                                                              /            }s}op ď ϱ,                           .
+                           ’
+                           ’                                  /
+                                                              /       ’
+                                                                      ’                                       /
+                                                                                                              /
+                           ’
+                           ’
+                           ’     }sw}   ď B,
+                                                              /
+                                                              /
+                                                              /
+                                                                      ’
+                                                                      ’
+                                                                      ’
+                                                                      ’    Aw “ t mod q, }sw} ď B,/           /
+                                                                                                              /
+                                                                                                              /
+                           ’                                  /       ’                                       /
+                                                                            n
+                           ’                                  /       ’                                       /
+                                 f pwq “ 0n
+                           %                                  -       ’
+                                                                      ’     ÿ                                 /
+                                                                                                              /
+                                                                      ’
+                                                                      ’
+                                                                      %         pow  i pβqf     i pwq  “  e   /
+                                                                                                              /
+                                                                                                              -
+                                                                             i“1
+                 fold                acc        acc
+    Note that Ξf,n,B,1 “ Ξf,n,B and Ξf,n,B,1 “ Ξf,n,B . We omit the public parameters q, κ, m in the subscript
+for readability.
+
+
+      Fresh inputs                                                 fold
+                                                             wj P Ξf,n,B,1
+      w1 , . . . , w k P
+        pΞf,n,B qk                                                                     Relaxed
+                                                                      fold
+                                                          pwj , sq P Ξf,n,B
+       }wj } ď B                                                           ext ,ϱ      folding                       New acc.
+                                                                                                                           acc
+                                                                                                                    w˚ P Ξf,n,γ 1
+                                       Batched                                          Πrel fold
+  Incoming acc.
+                                                                   acc
+                                                             w0 P Ξf,n,γ,1                                           }w } ď γ 1
+                                                                                                                       ˚
+                                       folding
+            acc                                                                       k ` 1 inputs
+    w0 P Ξf,n,γ                      range proof
+     }w0 } ď γ                                                        acc
+                                                          pw0 , sq P Ξf,n,γext ,ϱ
+                                           ΠRP
+
+          RP-                                                                                                       New RP-acc.
+                                                                             folding RP claims
+      accumulator                                                                                                     ˚     RP
+               RP
+                                                                                                                     wRP P ΞB 1
+       wRP P ΞB RP
+                                                                                                                               RP
+                                                                                                                      ˚       1
+                                                                                      RP
+                                                                               wRP P ΞB                             }wRP } ď BRP
+      }wRP } ď BRP                                                                      RP,ext
+
+
+
+
+Fig. 1. Modular folding architecture combining a batched Folding Range Proof ΠRP (updating the side accumulator
+  RP
+ΞB RP
+      ) with Relaxed Folding Πrel fold (Corollary 1). Blue solid arrows denote completeness and red dashed arrows
+denote knowledge extraction. When paired with bootstrapping, both range proofs are batched at the end of the cycle
+(Proposition 1).
+
+
+
+
+                                                                     10
+4.3   Folding Range Proofs and Composition
+
+Definition 7 (Folding Range Proof ). We use the notations of Definitions 5 and 6, let k ě 0 and
+                           1                                          RP
+B, Bext , γ, γext , BRP ď BRP ď BRP,ext be integers, ϱ ě 1, and let tΞB 1 uB 1 ě0 be a family of range-proof
+
+accumulator relations. An interactive protocol ΠRP is a folding range proof when ΠRP is a reduction of
+knowledge
+
+                                                   ΠRP
+                   pΞf,n,B qk ˆ Ξf,n,γ
+                                 acc      RP
+                                       ˆ ΞB RP
+                                               ÝÝÝÝÝÝ       fold
+                                                     ÝÝÝÑ pΞf,n,B,1 qk ˆ Ξf,n,γ,1
+                                                                          acc        RP
+                                                                                  ˆ ΞB 1
+                                                                                                 RP
+
+                                                     Π
+                 pΞf,n,B qk      acc
+                              ˆ Ξf,n,γ    RP
+                                       ˆ ΞBRP,ext
+                                                  ÐÝÝÝÝRP      fold
+                                                       ÝÝÝÝÝ pΞf,n,Bext ,ϱ
+                                                                           qk ˆ Ξf,n,γ
+                                                                                 acc
+                                                                                      ext ,ϱ
+                                                                                                RP
+                                                                                             ˆ ΞB 1
+                                                                                                 RP
+
+
+in the completeness and soundness directions, respectively.
+
+Definition 8 (Relaxed Folding Scheme). We use the notations of Definitions 5 and 6 and let k ě 1,
+B, Bext , γ, γ 1 , γext be integers and ϱ ě 1. An interactive protocol Πrel fold is a relaxed folding scheme when
+Πrel fold is a reduction of knowledge
+
+                                                               Π fold
+                                       fold
+                                     pΞf,n,B,1 qk ˆ Ξf,n,γ,1
+                                                     acc
+                                                             ÝÝÝÝrel     acc
+                                                                 ÝÝÝÝÝÑ Ξf,n,γ 1 ,1
+
+
+                                                                     Π fold
+                                    fold
+                                  pΞf,n,Bext ,ϱ
+                                                qk ˆ Ξf,n,γ
+                                                      acc
+                                                            ext ,ϱ
+                                                                   ÐÝÝÝrel     acc
+                                                                       ÝÝÝÝÝÝ Ξf,n,γ 1 ,1
+
+
+
+in the completeness and soundness directions, respectively.
+
+Definition 9 (Relaxed Bootstrapping Scheme). We use the notations of Definitions 5 and 6 and let
+γ ă γ 1 , γext
+           1
+               be integers and ϱ1 ě 1. An interactive protocol Πrel boot is a relaxed bootstrapping scheme when
+Πrel boot is a reduction of knowledge
+
+                                                          Π boot
+                                             acc
+                                            Ξf,n,γ      ÝÝÝrel
+                                                   1 ,1 Ý
+                                                                    acc
+                                                            ÝÝÝÝÝÑ Ξf,n,γ,1
+                                                             Π boot
+                                            acc
+                                           Ξf,n,γ 1
+                                                  ext ,ϱ
+                                                         1 ÐÝÝÝrel      acc
+                                                                ÝÝÝÝÝÝ Ξf,n,γ,1
+
+in the completeness and soundness directions, respectively.
+
+   Given a folding range proof ΠRP (Definition 7) and a relaxed folding scheme Πrel fold (Definition 8), we
+denote by Πfold the folding scheme obtained by running ΠRP followed by Πrel fold as in Figure 1 (and similarly
+Πboot by running ΠRP with k “ 0 followed by Πrel boot ). By composition of reductions of knowledge [25,
+Theorem 1], we obtain the following corollary.
+
+Corollary 1. Under the notations of Definitions 7 to 9:
+
+1. Πfold (for k ě 1) is a folding scheme, i.e., a reduction of knowledge
+
+                                                               Π
+                                pΞf,n,B qk ˆ Ξf,n,γ
+                                              acc      RP
+                                                    ˆ ΞB RP
+                                                            ÝÝÝÝÝfold   acc
+                                                                 ÝÝÝÝÑ Ξf,n,γ      RP
+                                                                              1 ˆ ΞB 1 ,
+                                                                                            RP
+
+                                                                Π
+                              pΞf,n,B qk ˆ Ξf,n,γ
+                                            acc      RP
+                                                  ˆ ΞBRP,ext
+                                                             ÐÝÝÝÝfold    acc
+                                                                   ÝÝÝÝÝ Ξf,n,γ      RP
+                                                                                1 ˆ ΞB 1 .
+                                                                                            RP
+
+
+
+2. Πboot (for k “ 0 and bound γ 1 ) is a bootstrapping scheme, i.e., a reduction of knowledge
+
+                                                          Π
+                                        acc
+                                       Ξf,n,γ      RP
+                                              1 ˆ ΞB
+                                                    RP
+                                                       ÝÝÝÝÝboot   acc
+                                                            ÝÝÝÝÑ Ξf,n,γ    RP
+                                                                         ˆ ΞB 1 ,
+                                                                                       RP
+
+                                                             Π
+                                      acc
+                                     Ξf,n,γ      RP
+                                            1 ˆ ΞB
+                                                   RP,ext
+                                                          ÐÝÝÝÝboot    acc
+                                                                ÝÝÝÝÝ Ξf,n,γ    RP
+                                                                             ˆ ΞB 1 .
+                                                                                  RP
+
+
+
+                                                            11
+Batching folding and bootstrapping range proofs. Applying Corollary 1 separately to folding and bootstrap-
+ping invokes ΠRP twice per fold-and-bootstrap cycle. To halve the range-proof rounds and communication,
+                                                                                                       cyc
+we instead run Πrel fold followed by Πrel boot and close the cycle with a single batched range proof ΠRP   covering
+the fresh witnesses pwj qjPrks , the incoming accumulator w0 (bound γ), and the intermediate folding accu-
+                                       cyc
+mulator w1 (bound γ 1 ). Formally, ΠRP     maps pΞf,n,B qk ˆ Ξf,n,γ
+                                                                acc      acc
+                                                                    ˆ Ξf,n,γ 1 ˆ ΞB
+                                                                                   RP
+                                                                                    RP
+                                                                                       Ñ ΞBRP
+                                                                                            1 in the completeness
+                                                                                                         RP
+                                                                          RP
+direction, and supports two-stage extraction from an accepting output in ΞB 1 :
+                                                                                              RP
+
+                                                           1             acc                  1
+1. (Intermediate extraction) Given a relaxed opening pwext    , s1 q P Ξf,n,γ 1     1 of t , the extractor recovers a
+                                                                              ext ,ϱ
+                         2    acc        1
+   tight-norm witness w P Ξf,n,γ 1 for t .
+                                                                               fold
+2. (Full extraction) Given additionally relaxed openings pwj , sj qjPrks P pΞf,n,B    ext ,ϱ
+                                                                                             qk and pw0 , s0 q P Ξf,n,γ
+                                                                                                                  acc
+                                                                                                                       ext ,ϱ
+                                                                                                                              ,
+                                                           k      2       acc
+   it recovers tight-norm witnesses pwj qjPrks P pΞf,n,B q , w0 P Ξf,n,γ , and a side-accumulator witness
+            RP
+   wRP P ΞB   RP,ext
+                     .
+
+Let Πcyc denote the composed cycle running Πrel fold on pt1 , . . . , tk , t0 q Ñ pt1 , β ˚ , e1 q, then Πrel boot on
+                                                  cyc
+pt1 , β ˚ , e1 q Ñ pt˚ , β ˚ , e˚ q, and finally ΠRP  on pt1 , . . . , tk , t0 , t1 , xRP q Ñ x˚RP .
+
+Proposition 1 (Batched Fold-and-Bootstrap Cycle). Under the notations of Definitions 8 and 9 and
+                                   cyc
+the two-stage batched range proof ΠRP  above, Πcyc is a reduction of knowledge
+
+                                                                Πcyc
+                                 pΞf,n,B qk ˆ Ξf,n,γ
+                                               acc      RP
+                                                     ˆ ΞBRP
+                                                                        acc
+                                                            ÝÝÝÝÝÝÝÝÝÑ Ξf,n,γ    RP
+                                                                              ˆ ΞB 1 ,
+                                                                                                   RP
+
+                                                                  Πcyc
+                               pΞf,n,B qk ˆ Ξf,n,γ
+                                             acc      RP
+                                                   ˆ ΞB RP,ext
+                                                                           acc
+                                                               ÐÝÝÝÝÝÝÝÝÝ Ξf,n,γ    RP
+                                                                                 ˆ ΞB 1 .
+                                                                                                   RP
+
+                                                                                                        cyc
+Proof. Completeness follows directly from the completeness of Πrel fold , Πrel boot , and ΠRP                . For soundness,
+                                                                   ˚       acc            RP
+let P ˚ be a prover succeeding on Πcyc with output pw˚ , wRP         q P Ξf,n,γ   ˆ ΞB     1 . We build a prover Pfold for
+                                                                                                                        r
+                                                                                           RP
+                                                                                                                            cyc
+Πrel fold : on any transcript of Πrel fold producing t1 , it (i) runs the extractor of Πrel boot (treating ΠRP                   as
+                                              ˚                                         1     1     acc             1
+part of the continuation and retaining w ) to obtain a relaxed opening pwext , s q P Ξf,n,γ 1 ,ϱ1 of t , and (ii)
+                                                                                                          ext
+                                                                                                      cyc
+holding an accepting Πrel boot transcript fixed, invokes Stage (1) of the extractor of ΠRP                  with pwext1
+                                                                                                                          , s1 q to
+                                        acc
+recover a zero-slack witness w2 P Ξf,n,γ           1
+                                            1 for t . Running the extractor of Πrel fold on Pfold then yields relaxed
+                                                                                                  r
+                              fold        k                    acc
+openings pwj , sj qjPrks P pΞf,n,Bext ,ϱ q and pw0 , s0 q P Ξf,n,γext ,ϱ (along with the main branch’s pwext            1
+                                                                                                                            , s1 q).
+                                                       cyc
+Finally, invoking Stage (2) of the extractor of ΠRP on the main branch with all extracted relaxed openings
+recovers tight-norm pwj qjPrks P pΞf,n,B qk , w02 P Ξf,n,γ
+                                                        acc
+                                                            , and wRP P ΞB   RP
+                                                                               RP,ext
+                                                                                      .                                           [
+                                                                                                                                  \
+
+
+5     ProtogaLattice
+
+In this section, we introduce the algebraic backbones of ProtogaLattice for general polynomial relations. We
+structure the section as follows. In Section 5.1, we give an overview of the challenges we find when translating
+Protogalaxy to lattices, and the techniques that we use to overcome them. In Section 5.2, we present the first
+component of our protocol, a relaxed folding backbone PGL-Fold that takes k fresh witnesses and folds them
+with an accumulator. The norm increase induced by this scheme leads us to Section 5.3, where we present
+a relaxed witness bootstrapping backbone PGL-Boot for reducing the norm of the accumulator witness.
+
+
+5.1    Overview of Folding and Witness Bootstrapping
+
+Exploring the challenges that arise from switching to lattices. We will start by investigating the
+problems that arise from naively adapting Protogalaxy to lattices. The input relations to classical Protogalaxy
+are Section B.1 and Definition 4, which essentially require a polynomial map f and a commitment scheme
+cm. The first step to translate Protogalaxy to lattices would be to specify the commitment scheme in those
+two relations to Ajtai’s commitment scheme. Implicitly, we are also relaxing the underlying structure from
+
+
+                                                                12
+a field to a lattice-friendly cyclotomic ring Rq . In this way, we obtain the two relations in Definition 5 with
+Ajtai commitments. Importantly, this switch entails an additional requirement, that is a norm bound on the
+witness which is necessary to ensure commitment binding.
+    The first two rounds corresponding to the challenges δ and α are straightforward to adapt to the lattice
+setting. We only change the challenge set from which the latter challenges are drawn from F to our strong
+sampling set C Ă Rq . In the soundness proof, rather than rewinding the adversary Opnq times as in classical
+Protogalaxy, we rely on a version of Schwartz-Zippel over rings for a single transcript (Lemma 1).
+    The final round, corresponding to the challenge γ in Figure 4, is where the norm bound for the witness
+introduces difficulties. To be more precise, consider the folding of an accumulator w0 and k fresh witnesses
+w1 , . . . , wk , creating a new accumulator that is the linear combination
+                                                         k
+                                                         ÿ
+                                                w˚ :“          cj wj ,
+                                                         j“0
+
+for some scalar coefficients c0 , . . . , ck . The core idea of Protogalaxy is Lemma 3, which establishes a rela-
+tion between f evaluated at a linear combination of the witnesses and the linear combination of f evalu-
+ated at each individual witness. The coefficients of this linear combination are the Lagrange polynomials
+L0 pXq, . . . , Lk pXq of a fixed set of k ` 1 points H. From a high-level, the polynomial f behaves like a linear
+map modulo the vanishing polynomial Z of H when the coefficients are Lagrange polynomials. The challenge
+γ in Protogalaxy fixes the coefficients to be
+                                          c0 “ L0 pγq, . . . , ck “ Lk pγq.
+   Naively translating the latter construction to the lattice setting, we notice that we need all cj ’s to be
+small, so that in turn the norm of w˚ is small-ish and lands within the bounds of the binding property of
+Ajtai’s commitment. A direct approach is to sample γ from a challenge set C of small elements, and find a
+norm expansion bound B for the Lj ’s to obtain
+                                            }cj } “ }Lj pγq} ď B}γ}.
+Such a bound B is unfortunately unlikely to be satisfactory, for the two following reasons:
+1. Both the numerator and denominator of every Lj are of total degree k in the elements of H,
+2. The degree of every Lj in X is k.
+    At a high level, the issue with 1) is that we need some expressions that depend on the elements of H and
+their inverses to be small. The issue with 2) is that even if }c} is small, the coefficients of the k-th powers of
+c scale as OpN k´1 q, where N is the degree of the cyclotomic ring Rq , and are therefore prohibitively large
+for any non-trivial k ě 2.
+
+Taming the expansion factor of the challenges. We begin by establishing that for k “ 1, the naive
+approach actually yields a satisfying norm growth for the accumulator. When folding one fresh witness w1
+with an accumulator w0˚ , the naive approach gives an accumulator w1˚ as follows:
+                                       w1˚ “ LpXqw0˚ ` p1 ´ LpXqqw1 .
+In this simple case, we can choose H “ t0, 1u, then LpXq “ X. In other words, for a small challenge γ, the
+linear combination coefficients are c0 “ γ and c1 “ 1 ´ γ, which are both small. With C Ă Rq a strong
+sampling set of small elements, T the expansion factor of C, and B the norm bound for both w0˚ and w1 ,
+we obtain
+                                            }w1˚ } ď p2T ` 1qB.
+Now if we have k fresh witnesses w1 , . . . , wk and one accumulator w0˚ , we can proceed recursively and fold
+each of the wj ’s with the previous accumulator. Specifically, for all j P rks, we have the following recursive
+accumulator
+                                        wj˚ :“ Xj wj´1˚
+                                                         ` p1 ´ Xj qwj ,
+
+
+                                                         13
+where Xj is the indeterminate for the evaluation of the Lagrange polynomials at the challenge γj of the j-th
+folding step. We explicitly study the sequence pwj˚ qjPr0,ks in Lemma 4, which gives us the closed formula
+                                      ˜           ¸           ˜                           ¸
+                                          k
+                                          ź               k
+                                                          ÿ                   k
+                                                                              ź
+                              wk˚ “             Xj w0 `          p1 ´ Xj q           Xℓ       wj .
+                                          j“1             j“1                ℓ“j`1
+
+
+We notice that if all the challenges pγj qjPrks are drawn independently from C, the coefficient c0 of the first
+witness w0 (since it is the first one, we have w0 “ w0˚ ) is the product of all γj ’s, thus c0 has coefficients of
+                                                                                    śk
+size OpN k´1 q. Fortunately, Lemma 4 also provides a change of variables Yj :“ ℓ“j`1 Xℓ , which simplifies
+the closed form of wk˚ to the following
+
+                                                           k
+                                                           ÿ
+                                          wk˚ “ Y0 w0 `         pYj ´ Yj´1 qwj .
+                                                           j“1
+
+
+Our goal now is to turn the above relation into a folding scheme for k witnesses and an accumulator, with
+a single-round challenge py0 , . . . , yk´1 q Ð C k .
+
+
+Multivariate Protogalaxy over rings. A crucial fact needed to pack all the folding iterations is the
+following: the first two rounds (with the random challenges δ, α) only need to be completed once at the
+beginning of the k iterations, provided that the commitments to all the witnesses w0 , . . . , wk are sent prior
+to δ and α. The last major challenge is to establish a generalization for the core relation Lemma 3 of
+Protogalaxy. We provide such a generalization in Theorem 1. Recall that intuitively, Lemma 3 claims that
+the polynomial map f behaves like a linear map when evaluated at a linear combination where the coefficients
+are Lagrange polynomials modulo the vanishing polynomial. In the univariate case, the vanishing ideal of
+H is the principal ideal xZy, but in our multivariate case, the vanishing ideal I (see Definition 10) that we
+consider has 2k ´ 1 generators instead. After a careful analysis of I, we establish a reduced Gröbner basis
+G (generalized to rings, see Section D.1) in Proposition 2. From a very high-level, a reduced Gröbner basis
+(even over a ring) allows one to perform Euclidean division, with guarantees on uniqueness of the remainder
+and quotient. The latter properties are enough to extend the univariate Protogalaxy to our multivariate
+setting.
+    The folding protocol presented in Figure 2 combines the aforementioned technical results Lemma 4,
+Theorem 1, and Proposition 2 to achieve our goal to fold in a single-round challenge py0 , . . . , yk´1 q Ð C k
+all k ` 1 input instances. This gives our relaxed folding backbone PGL-Fold, which composes with a folding
+range proof as described in Section 4.
+
+
+How to perform decomposition without a linear relation. The output accumulator w˚ resulting
+from the folding of k ` 1 witnesses with norm bound B via Figure 2 has a norm bound
+
+                                                  }w˚ } ď p2T k ` 1qB,
+
+where we recall that T is the expansion factor of the challenge set C. It follows that the norm of w˚ increases
+after each folding, and can therefore not be folded indefinitely without exceeding the norm bound required
+by the binding property of Ajtai’s commitment scheme.
+    Our solution is a witness bootstrapping protocol (Section 5.3), which is a relaxed bootstrapping reduction
+                 acc           acc               1                                        1
+of knowledge Ξf,n,γ  1 ,1 ÝÑ Ξf,n,γ,1 for γ ă γ that takes an accumulator of norm γ and returns another
+
+accumulator with a lower norm γ. Unlike sumcheck-based schemes [8,9,32,20], our accumulator relation is
+                                          řk1 ´1
+non-linear in w, so decomposing w “ j“0 bj wj introduces cross-terms under f ; in Section 5.3, we use
+Theorem 1 to overcome this via a single round of multivariate folding (Figure 3).
+
+
+                                                           14
+5.2   ProtogaLattice: The Folding Backbone
+We present the main folding backbone protocol PGL-Fold in Figure 2. We start by introducing a technical
+lemma that finds a closed-form expression for accumulators.
+
+Lemma 4. Consider k ` 1 vectors w0 , . . . , wk P Rm                                        ˚
+                                                   q and k variables X1 , . . . , Xk . Set w0 :“ w0 . For j P rks,
+define
+                                     wj˚ “ Xj wj´1 ˚
+                                                      ` p1 ´ Xj qwj .
+We have the following closed form for wk˚ :
+                                  ˜        ¸     ˜              ¸
+                                    źk         k
+                                               ÿ            k
+                                                            ź
+                              ˚
+                            wk “       Xj w0 `    p1 ´ Xj q   Xℓ wj .
+                                            j“1                   j“1                   ℓ“j`1
+
+                                                              śk
+Equivalently, with respect to the variables Yj :“                 ℓ“j`1 Xℓ for all j P r0, ks, we have
+
+                                                                     k
+                                                                     ÿ
+                                              wk˚ “ Y0 w0 `               pYj ´ Yj´1 qwj .
+                                                                     j“1
+
+                   śk
+Notice that Yk “    ℓ“k`1 Xℓ “ 1.
+
+Proof. We define the sequence pwj˚ qjPr0,ks as follows:
+1. w0˚ “ w0
+2. For all j P rks, wj˚ “ Xj wj´1
+                              ˚
+                                  ` p1 ´ Xj qwj .
+We prove by induction on k that:
+                                          ˜             ¸             ˜                              ¸
+                                              k
+                                              ź                   k
+                                                                  ÿ                      k
+                                                                                         ź
+                                  wk˚ “             Xj w0 `                p1 ´ Xj q            Xℓ       wj .
+                                              j“1                 j“1                   ℓ“j`1
+
+
+Initialization. For k “ 1, we have w1˚ “ X1 w0˚ ` p1 ´ X1 qw1 . The formula for the closed form of w1˚ gives:
+                                    ˜       ¸          ˜                  ¸
+                                      ź1             1
+                                                     ÿ             ź 1
+                                ˚
+                              w1 “       Xj w0 `         p1 ´ Xj q      Xℓ wj
+                                              j“1                 j“1                   ℓ“j`1
+
+                                        “ X1 w0 ` p1 ´ X1 q ¨ 1 ¨ w1 ,
+
+thus the formula holds for k “ 1.
+                    ˚
+Induction. We have wk`1 “ Xk`1 wk˚ ` p1 ´ Xk`1 qwk`1 . We substitute wk˚ and obtain:
+                         «˜        ¸         ˜                  ¸ ff
+                            k
+                            ź             ÿk            źk
+               ˚
+             wk`1 “ Xk`1       Xj w0 `        p1 ´ Xj q      Xℓ wj ` p1 ´ Xk`1 qwk`1
+                                    j“1                     j“1               ℓ“j`1
+                        ˜           ¸               ˜                             ¸
+                         k`1
+                         ź                     k
+                                               ÿ                      k`1
+                                                                      ź                                         k`1
+                                                                                                                ź
+                    “             Xj w0 `               p1 ´ Xj q            Xℓ       wj ` p1 ´ Xk`1 q                  Xℓ wk`1
+                            j“1                j“1                   ℓ“j`1                                      ℓ“k`2
+                        ˜           ¸                ˜                            ¸
+                         k`1
+                         ź                     k`1
+                                               ÿ                      k`1
+                                                                      ź
+                    “             Xj w0 `                p1 ´ Xj q           Xℓ       wj ,
+                            j“1                j“1                   ℓ“j`1
+
+                      śk                   śk                              śk
+Finally, setting Yj :“ ℓ“j`1 Xℓ gives Y0 “ j“1 Xj and Yj ´ Yj´1 “ p1 ´ Xj q ℓ“j`1 Xℓ for all j P rks,
+which proves the second identity and completes the proof.                                          [
+                                                                                                   \
+
+
+                                                                     15
+Definition 10. Let Y “ pY0 , . . . , Yk´1 q (with the convention Yk “ 1). For all i, j P r0, k ´ 1s, we define the
+polynomial
+                                              Zij pYq :“ Yi p1 ´ Yj q.
+Furthermore, we define the ideal I Ă Rq rYs as
+                                   I “ xZ0,0 , . . . , Zk´1,k´1 , Z0,1 , . . . , Zk´2,k´1 y.
+Theorem 1. Let f : Rm                                                              m
+                        q Ñ Rq be a polynomial map of degree d, w0 , . . . , wk P Rq , and I Ă Rq rYs be as
+in Definition 10 (with Yk “ 1). Then the following holds:
+                   ˜                          ¸ ˜                                   ¸
+                             ÿk                               k
+                                                              ÿ
+                  f Y0 w0 `     pYj ´ Yj´1 qwj ´ Y0 f pw0 q `   pYj ´ Yj´1 qf pwj q P I.
+                                j“1                                        j“1
+
+For better readability, we relegate the proof to Appendix D.2.
+Proposition 2 (Gröbner basis of I). Recall that Zi,j pYq “ Yi p1 ´ Yj q and let M “ Rq rYs. Let G :“
+tZi,j , 0 ď i ď j ď k ´ 1u and
+                                                                 ÿ
+                         SpGq “ tpQij qi,jPr0,k´1s P Mkpk`1q{2 ,   Qij Zij “ 0u
+                                               iďj                        i,jPr0,k´1s
+                                                                              iďj
+
+be the set of syzygies of G. Let R be a set of coset representatives of M{I and S be a set of coset representatives
+of Mkpk`1q{2 {SpGq.
+    The set G is a reduced Gröbner basis of I. More specifically, for all P P M, there exists a unique remainder
+R P R and a unique vector of quotients pQij qi,jPr0,k´1s P S such that
+                                                        iďj
+                                                         ÿ
+                                              P “                  Qij Zij ` R.
+                                                     i,jPr0,k´1s
+                                                         iďj
+
+   For the sake of clarity, we may omit the heavy subscript and write pZij qij for pZij qi,jPr0,k´1s when it is
+                                                                                                iďj
+clear from context.
+   Note that G Ď I, since the relations Yi Yi`1 “ Yi give Yi Yj “ Yi for every i ď j by induction. Hence,
+every Zij with i ď j is in I. Thus G generates I even though it is strictly larger than the generating set of
+Definition 10.
+
+On the practical cost of computing a reduction modulo I. The reduced Gröbner basis explicitly
+given in Proposition 2 has a very rich structure which enables significant implementation speedups. More
+precisely, since G contains Zii for all i P r0, k ´ 1s, we have Yi2 “ Yi thus Yiα “ Yi for any exponent α ě 1, i.e.
+all powers are reduced to 1. Additionally, G contains Zij for all i ď j, thus any product of two variables Yi Yj is
+reduced to its variable of lowest index Yminti,ju . Combining both remarks, we obtain that for a non-constant
+                                         αk´1
+monomial of the form M “ Y0α0 ¨ ¨ ¨ Yk´1      , M ’s remainder modulo G is simply Yminti:αi ‰0u .
+The proof of Proposition 2 can be found in Appendix D.3. We now state the main theorem for the relaxed
+folding backbone and refer the reader to Appendix D.4 for the proof.
+Theorem 2. Let C Ă Rq be a strong sampling set with expansion factor T , B and γ be norm bounds for
+the fresh witnesses and incoming accumulator, and γ 1 :“ T γ ` pp2k ´ 1qT ` 1qB.
+    Under the hardness of MSIS8,q
+                               κ,m,2p2T qk γext
+                                                , PGL-Fold (Figure 2) is a relaxed folding scheme (Definition 8),
+i.e., a reduction of knowledge
+                                           fold
+                                         pΞf,n,B,1 qk ˆ Ξf,n,γ,1
+                                                         acc                 acc
+                                                                 ÝÝÝÝÝÝÝÝÝÑ Ξf,n,γ 1 ,1
+
+                               fold               k   acc                       acc
+                             pΞf,n,B           k q ˆ Ξf,n,γ ,p2T qk ÐÝÝÝÝÝÝÝÝÝ Ξf,n,γ 1 ,1 ,
+                                     ext ,p2T q            ext
+
+
+where Bext “ γext :“ p2k ` 1qp2T qk γ 1 .
+
+
+                                                              16
+                                                                                               acc
+Prover input: Public parameters, one accumulator instance-witness pair ppt0 , β, eq; w0 q P Ξf,n,γ,1 ,
+                                             fold     k
+k instance-witness pairs ptj ; wj qjPrks P pΞf,n,B,1 q .
+Verifier input: Public parameters, accumulator instance pt0 , β, eq, k commitments ptj qjPrks .
+
+Prover                                                                 Verifier
+                                                                       δÐC
+                                                       δ
+                                                  ÐÝÝÝÝÝÝÝÝÝÝ
+                       t´1                                                                                t´1
+δ :“ pδ, δ 2 , δ 4 , . . . , δ 2 q                                     δ :“ pδ, δ 2 , δ 4 , . . . , δ 2         q
+            řn
+F pXq :“          powi pβ ` Xδqfi pw0 q
+           i“1
+                                                    F1 , . . . , F t
+                                                  ÝÝÝÝÝÝÝÝÝÝÑ
+                                                                       αÐC
+                                                       α
+                                                  ÐÝÝÝÝÝÝÝÝÝÝ
+@i P rts, βi˚ :“ βi ` αδi                                              @i P rts, βi˚ :“ βi ` αδi
+F pαq :“ e ` tu“1 Fu αu                                                F pαq :“ e ` tu“1 Fu αu
+               ř                                                                      ř
+            n
+               powi pβ ˚ q¨
+           ř
+HpYq :“
+     ´    i“1                     ¯
+   fi Y0 w0 ` kj“1 pYj ´ Yj´1 qwj
+                ř
+
+Compute pKrs q0ďrďsďk´1
+                    ř such that:
+HpYq “ Y0 F pαq `       Krs pYqZrs pYq
+                     r,sPr0,k´1s
+                         rďs
+                                                     pKrs qrs
+                                                  ÝÝÝÝÝÝÝÝÝÝÑ
+                                                                       Check deg pKrs q ď d ´ 2
+                                                                       y :“ py0 , . . . , yk´1 q Ð C k
+                                                   y0 , . . . , yk´1
+                                                  ÐÝÝÝÝÝÝÝÝÝÝ
+Define c0 :“ y0 , ck :“ 1 ´ yk´1                                       Define c0 :“ y0 , ck :“ 1 ´ yk´1
+@j P r1, k ´ 1s, cj :“ yj ´ yj´1                                       @j P r1, k ´ 1s, cj :“ yj ´ yj´1
+
+Update witness:
+w˚ “ kj“0 cj wj
+     ř
+
+Update commitment:                                                     Update commitment:
+t˚ “ kj“0 cj tj                                                        t˚ “ kj“0 cj tj
+     ř                                                                      ř
+
+Update instance:                                                       Update instance:
+e˚ “                                                                   e˚ “
+        ř                                                                      ř
+                Krs pyqZrs pyq ` c0 F pαq                                              Krs pyqZrs pyq
+      r,sPr0,k´1s                                                              r,sPr0,k´1s
+          rďs                                                                      rďs
+                                                                              `c0 F pαq
+
+                                                              fold
+  Fig. 2. ProtogaLattice Relaxed Folding Backbone PGL-Fold: pΞf,n,B,1 qk ˆ Ξf,n,γ,1
+                                                                            acc        acc
+                                                                                    Ñ Ξf,n,γ 1 ,1 .
+
+
+
+
+                                                 17
+                                                                                               acc
+      Prover input: Public parameters, one accumulator instance-witness pair ppt, β, eq; wq P Ξf,n,γ 1 ,1 .
+
+      Verifier input: Public parameters, accumulator instance pt, β, eq.
+
+      Prover                                                                                                              Verifier
+                                                  ř 1 ´1
+      Compute base b decomposition w “ kj“0              wj bj
+      Define Y :“ pY0 , Y1 , . . . , Yk ´1 q
+                                       1
+
+      Commit @j P r0, k1 ´ 1s,   ř tj “ Awj
+      @j P r0, k1 ´ 1s, ej “          powi pβqfi pwj q
+                               iPrns
+                  n               ´ř 1               ¯
+                 ř                     k ´1
+      HpYq :“       powi pβqfi         j“0 Lj pYqwj
+                i“1
+      Compute pKrs q0ďrďsďk1 ´1 such that:
+            ř 1 ´1
+      HpYq “ kj“0
+                               ř
+                   Lj pYqej ` r,s Zrs pYqKrs pYq
+
+                                                        ptj , ej qjPr0,k1 ´1s , pKrs qrs
+                                                               ÝÝÝÝÝÝÝÝÝÝÑ
+
+                                                                                                     Check deg pKrs q ď d ´ 2
+                                                                                                                   ř 1 ´1 j ?
+                                                                                                        Check kj“0           b tj “ t
+                                                                                                                       ? ř 1 ´1 j
+                                                                                                        Check e “ kj“0           b ej
+                                                                                                           ř
+                                                                                                        ` rs Zrs pDqKrs pDq
+                                                                                                                                      1
+                                                                                                    y :“ py0 , . . . , yk1 ´1 q Ð C k
+                                                                  y0 , . . . , yk1 ´1
+                                                                 ÐÝÝÝÝÝÝÝÝÝÝ
+      Define for all j P r0, k1 ´ 1s                                                               Define for all j P r0, k1 ´ 1s
+           cj “ Lj pyq                                                                                                  cj “ Lj pyq
+
+      Update witness:
+           řk1 ´1
+      w˚ “ j“0    cj wj
+      Update commitment:                                                                                  Update commitment:
+          ř 1 ´1                                                                                                   ř 1 ´1
+      t˚ “ kj“0  cj tj                                                                                        t˚ “ kj“0   cj tj
+      Update instance:                                                                                       Update instance:
+                               ř 1 ´1                                                                               řk1 ´1
+      e˚ “ r,s Krs pyqZrs pyq ` kj“0                                                    e˚ “
+          ř                                                                                    ř
+                                      cj ej                                                    r,s Krs pyqZrs pyq `  j“0 cj ej
+
+
+
+                                                                                acc           acc
+                      Fig. 3. Relaxed Witness Bootstrapping Backbone PGL-Boot: Ξf,n,γ 1 ,1 Ñ Ξf,n,γ,1 .
+
+
+
+
+5.3    A Witness Bootstrapping Protocol
+Witness decomposition for non-linear relations. A norm-refreshing protocol is needed to support
+repeated folding with bounded commitment parameters.
+   We propose a so-called witness bootstrapping protocol (Definition 9), which is a reduction of knowledge
+                                                     acc                   acc
+                                                    Ξf,n,γ      ÝÝÝÝÝÝÝÝÑ Ξf,n,γ,1
+                                                           1 ,1 Ý
+
+                                                   acc                       acc
+                                                  Ξf,n,γ 1
+                                                        ext ,ϱ
+                                                               1 ÐÝÝÝÝÝÝÝÝÝ Ξf,n,γ,1
+
+for γ ă γ 1 . In other words, our witness bootstrapping protocol takes an accumulator of norm γ 1 and returns
+another accumulator with a lower norm γ, thus allowing the folding to continue.
+    The witness bootstrapping protocol plays a similar role as the witness decompositions in LatticeFold(+)
+and (Super)Neo. In those schemes, a witness w with norm bound γ 1 is decomposed in k 1 witnesses in basis
+b as follows                                           1
+                                                      kÿ ´1
+                                                 w“         bj wj ,
+                                                                       j“0
+
+
+                                                                         18
+         1
+where bk ě γ 1 ` 1. Since the relations considered by those schemes are linear, connecting the relations
+satisfied by the wj ’s and that of w is straightforward. In our case, for an accumulator instance-witness pair
+                  acc
+ppt, β, eq, wq P Ξf,n,γ 1 ,1 , the relation to be satisfied is not linear, thus connecting the ej ’s defined as follows
+
+
+                                                                     n
+                                                                     ÿ
+                                      @j P r0, k 1 ´ 1s, ej :“             powi pβqfi pwj q
+                                                                     i“1
+
+to e is not trivial. Our idea is to rely on Theorem 1, our generalization of Lemma 3 to multivariate polyno-
+mials.
+    For clarity, we explain the intuition in the univariate case. Let us assume that there exists an evaluation
+point D such that for all j P r0, k 1 ´ 1s, we have Lj pDq “ bj . It follows that under Lemma 3, we have
+                                                   1
+                                                  kÿ ´1
+                                             e“           bj ej ` ZpDqKpDq,                                        (3)
+                                                  j“0
+
+for a quotient K. Summing up, the protocol that we obtain so far looks as follows: first, the prover decomposes
+w in base b and obtains w0 , . . .`, wk1 ´1 . Then,˘he computes the commitments tj “ Awj , and the errors ej
+                                                         acc
+such that for all j P r0, k 1 ´ 1s, ptj , β, ej q; wj P Ξf,n,b´1,1 . Next, the prover computes the polynomial
+                                                                     ˜ 1                 ¸
+                                                 n
+                                                 ÿ                    kÿ ´1
+                                      HpXq :“         powi pβqfi              Lj pXqwj        ,
+                                                i“1                    j“0
+
+and the quotient K of H in the division by Z. The prover sends K to the verifier, who checks that Equation (3)
+holds. There are at least two problems with the aforementioned construction:
+1. The prover needs to convince the verifier that K is correctly formed,
+2. For a given b, there may not exist a tuple D satisfying for all j P r0, k 1 ´ 1s, Lj pDq “ bj .
+We solve the first problem by actually finishing the folding of the wj ’s: after receiving K, the verifier sends
+                                                  1
+                                                kř  ´1
+                                            ˚
+a challenge y and thus creates a witness w :“          Lj pyqwj that satisfies
+                                                        j“0
+
+                                                           1
+                              n
+                              ÿ                           kÿ ´1
+                                                  ˚
+                                    powi pβqfi pw q “             Lj pyqej ` ZpyqKpyq “: e˚ .
+                              i“1                         j“0
+
+After a careful analysis, we find that the well-formedness of K is ensured by the soundness of the folding of
+the wj ’s into w˚ .
+    The second problem comes from the fact that the sum of the Lagrange polynomials is constantly equal to
+                     řk1 ´1
+1, therefore when j“0 bj ‰ 1 (this condition is always satisfied for practical values of b), no such D exists.
+To work around this, PGL-Boot adds a ghost zero-witness wk1 “ 0 (which satisfies f p0q “ 0n ) and applies
+the k 1 -variable folding of Theorem 1 to pw0 , . . . , wk1 ´1 , 0q. Since the last term p1 ´ Yk1 ´1 qwk1 vanishes, the
+coefficients of w0 , . . . , wk1 ´1 are L0 pYq :“ Y0 and Lj pYq :“ Yj ´ Yj´1 for j P r1, k 1 ´ 1s, whose sum is Yk1 ´1
+rather than 1. This extra degree of freedom lets us set D “ pD0 , . . . , Dk1 ´1 q as follows:
+                                                  j
+                                                  ÿ
+                                          Dj “         bi “ pbj`1 ´ 1q{pb ´ 1q,
+                                                 i“0
+
+which satisfies Lj pDq “ bj for all j P r0, k 1 ´ 1s. After careful analysis in Theorem 3, the intuitive overview
+presented in the univariate case extends to the multivariate case, and yields the protocol PGL-Boot presented
+in Figure 3.
+We refer the reader to Appendix D.5 for the proof of the following theorem.
+
+
+                                                                19
+Theorem 3. Let C Ă Rq be a strong sampling set with expansion factor T , k 1 ě 2 be an integer, b “
+             1                                                                                            1
+rpγ 1 ` 1q1{k s, γ “ p2k 1 ´ 1qT pb ´ 1q be the target bound for the output accumulator, and D P Rkq be the
+evaluation tuple such that @j P r0, k 1 ´ 1s, Lj pDq “ bj .
+     Under the hardness of MSIS8,q            1
+                                                    1
+                                                  bk ´1
+                                                        , PGL-Boot defined in Figure 3 is a relaxed bootstrapping
+                                    κ,m,4k1 p2T q2k ´1 γ   b´1
+scheme (Definition 9), i.e., a reduction of knowledge
+                                                  acc                   acc
+                                                 Ξf,n,γ      ÝÝÝÝÝÝÝÝÑ Ξf,n,γ,1
+                                                        1 ,1 Ý
+
+                                           acc                          acc
+                                          Ξf,n,γ 1 ,p2T qk1 ÐÝÝÝÝÝÝÝÝÝ Ξf,n,γ,1 ,
+                                                 ext
+
+
+                          1    k1
+       1
+where γext :“ 2k 1 γp2T qk ´1 bb´1
+                                 ´1
+                                    .
+
+
+6     Performance Estimation
+In this section, we show an instantiation of the ProtogaLattice framework described int Section 4.2 using the
+two modules: the algebraic folding backbone and the bootstrapping protocol together with a folding range
+proof instantiated using existing schemes proposed by prior works.
+                                                                                      cyc
+    We use Neo [32] and Cyclo [20] to instantiate our batched folding range proof ΠRP     (Proposition 1): the
+                                                                         1
+prover packs the balanced ternary decompositions of both w0 and w into a single extension commitment,
+proves ternarity and consistency with t0 and t1 in one batched sumcheck, and folds the resulting claims into
+                                 RP
+the range-proof accumulator ΞB    RP
+                                     . (Omitting w1 immediately recovers the standalone folding range proof of
+Definition 7.) The full details of these range proofs are given in Section C.
+
+End-to-End Composition. ProtogaLattice is obtained by instantiating the batched cycle of Proposition 1
+with PGL-Fold (Theorem 2), PGL-Boot (Theorem 3), and PGL-RP (Theorem 5), starting from the trivial side
+accumulator in Ξ0RP .
+
+6.1   Concrete Parameters and Efficiency
+We instantiate ProtogaLattice (Corollary 2) at 128-bit security for the standard witness benchmarks of
+mN P t227 , 230 u Zq -elements, targeting both R1CS (degpf q “ 2) and higher-degree (degpf q “ 5) relations
+with n “ m packed ring constraints, ternary fresh witnesses (B “ 1), and k 1 “ 2 bootstrapping.
+    Setting u “ 2 lets 70-bit primes (k P t1, 2u) and 74-bit primes (k “ 3) achieve ď 2´128 per-cycle soundness
+error; native 64-bit primes also work via u “ 3 at a modest `5.5–7.4 KiB/witness cost. Module ranks κ are
+chosen with Albrecht et al.’s lattice estimator [3] to reach 128 bits of Core-SVP security for MSIS8,q     m,Bsis .
+                                                                                                         κ,x
+Across all configurations below, the stable norm cycle satisfies γ ă 220 and γ 1 ă 225.6 .
+    Table 3 reports the resulting parameter sets, total running accumulator size (main plus range-proof
+accumulator), per-cycle component costs, amortized proof size per fresh witness, and the depth D0 supported
+without refreshing wRP . Following [20,32], proof sizes exclude fresh input commitments (each 20.2–20.8 KiB
+for k P t1, 2u and 31.2 KiB for k “ 3) and omit values derivable by the verifier (t0 , e0 in PGL-Boot and
+Gp0q, Gp1q in PGL-RP).
+    Two trends stand out from Table 3. First, because PGL-Boot (with k 1 “ 2) already sets the MSIS norm
+bound for k ď 2, moving from k “ 1 to k “ 2 incurs no penalty on κ and amortizes the fixed cost of PGL-Boot
+and PGL-RP across two witnesses; this makes k “ 2 optimal even at degpf q “ 5 (64.0 KiB/witness at 227 ).
+    The quotient polynomials pKrs q and the p2T qk norm growth cause k “ 3 to overtake it, whereas for
+R1CS (degpf q “ 2) quotient growth is small and k “ 3 reaches the minimum (42.2 KiB/witness) while also
+supporting D0 ą 63,000 cycles without refreshing wRP .
+    Second, for R1CS with k P t2, 3u, the algebraic backbones contribute only 16.4–18.9 KiB/witness and 4
+random oracle calls per cycle, while PGL-RP accounts for over 60% of the proof size and 90% of the oracle
+calls; thanks to the modular architecture of Section 4, any future lower-round lattice range proof plugs in
+directly to compress both metrics further.
+
+
+                                                                 20
+     Symbol                                      Definition                                        Instantiation
+     Ring and Relation
+     N, ν    Cyclotomic degree of Rq “ Zq rXs{pX N ` 1q, with ν “ log2 N                           64, 6
+          1
+     q, d    Prime modulus and NTT splitting degree                                                74 bits, 16
+     m, ℓ    Witness length in Rq -elements (mN “ 227 over Zq ), with ℓ “ log2 m                   221 , 21
+     n, t    Number of polynomial constraints, with t “ rlog2 ns                                   221 , 21
+     d       Maximum total degree of the polynomial map f                                          2
+     B       ℓ8 -norm bound on fresh input witnesses                                               1 (ternary)
+     Folding and Bootstrapping (PGL-Fold, PGL-Boot)
+     k, k1    Fresh witnesses per fold and bootstrapping decomposition arity                       3, 2
+     C, T     Small challenge set and its operator norm T “ maxcPC }c}op                           }c}8 ď 3, T “ 48
+                                                        Fold        Boot
+     γ, γ 1    Stable accumulator norm bounds (γ ÝÝÝÑ γ 1 ÝÝÝÑ γ)                                  « 219.9 , 225.5
+                                                                1
+     b         Decomposition base in PGL-Boot, b “ rpγ 1 ` 1q1{k s                                 6 912
+     ϱ, ϱ1     Extraction slack bounds in PGL-Fold and PGL-Boot                                    p2T q3 , p2T q2
+     Range Proof and Commitments (PGL-RP)
+     τ0 , τ 1 Balanced ternary decomposition lengths for γ and γ 1                                 14, 17
+     h, m p   Extension commitment block count (h “ rlog2 pτ0 ` τ 1 qs, mp “ 2h m)                 5, 226
+     ℓ,
+     p µ p    Degree of GpXq (ℓp “ h ` ℓ) and sumcheck rounds (pµ “ ℓp ` ν)                        26, 32
+     u        Field extension degree Fq for PGL-RP challenges
+                                        u                                                          2
+                                                                    m
+     κ        Ajtai commitment module rank (A P Rκˆmq    ,Ap P Rκˆx
+                                                                q      )                           54
+     D0       Folding depth without refreshing wRP                                                 63 192
+     Bsis     Overall MSIS8,qm,Bsis norm bound (Corollary 2)
+                           κ,x                                                                     « 268.8
+
+  Table 2. Summary of ProtogaLattice parameters, and concrete instantiation choice for mN “ 227 constraints.
+
+
+
+
+               degpf q   mN     k   log q   κ    Acc       Fold      Boot    PGL-RP   All/k   RO       D0
+                                1    70     37   54.0      12.0       22.4    59.6    94.1    39      537
+                         227    2    70     38   55.1      13.1       23.0    62.3    49.2    39      549
+                                3    74     54   76.8      15.6       33.5    77.5    42.2    39     63 192
+                 2
+                                1    70     37   55.7      13.7       22.4    63.1    99.2    42      537
+                         230    2    70     38   56.8      14.8       23.0    65.8    51.8    42      549
+                                3    74     54   78.6      17.3       33.5    81.2    44.0    42     63 192
+                                1    70     38   55.1      13.7       37.7    60.2    111.6   39      561
+                         227    2    70     38   55.1      27.9       37.7    62.3    64.0    39      561
+                                3    74     54   76.8      81.5       49.1    77.5     69.4   39     63 192
+                 5
+                                1    70     38   56.8      15.3       37.7    63.6    116.7   42      561
+                         230    2    70     38   56.8      29.5       37.7    65.8    66.6    42      561
+                                3    74     54   78.6      83.3       49.1    81.2     71.2   42     63 192
+
+Table 3. Concrete 128-bit parameters and proof sizes (in KiB) for ProtogaLattice (N “ 64, k1 “ 2, u “ 2, h “ 5).
+Acc is the total running accumulator size (Ξ acc plus Ξ RP ); Fold, Boot, and PGL-RP are per-cycle prover messages;
+All/k is the amortized proof size per fresh witness; RO counts Fiat–Shamir oracle calls per cycle (4 in the backbones);
+D0 is the number of cycles supported with zero MSIS overhead before refreshing wRP .
+
+
+
+
+                                                               21
+                                             References
+
+
+ [1] Ajtai, M.: Generating hard instances of lattice problems (extended abstract). In: 28th ACM STOC. pp.
+     99–108. ACM Press, Philadephia, PA, USA (May 22–24, 1996). https://doi.org/10.1145/237814.
+     237838
+ [2] Albrecht, M.R., Fenzi, G., Lapiha, O., Nguyen, N.K.: SLAP: Succinct lattice-based polynomial com-
+     mitments from standard assumptions. pp. 90–119. LNCS (Jun 2024). https://doi.org/10.1007/
+     978-3-031-58754-2_4
+ [3] Albrecht, M.R., Player, R., Scott, S.: On the concrete hardness of learning with errors. Cryptology
+     ePrint Archive (2015)
+ [4] Attema, T., Cramer, R., Kohl, L.: A compressed Σ-protocol theory for lattices. In: Malkin, T., Peikert,
+     C. (eds.) CRYPTO 2021, Part II. LNCS, vol. 12826, pp. 549–579. Virtual Event (Aug 16–20, 2021).
+     https://doi.org/10.1007/978-3-030-84245-1_19
+ [5] Attema, T., Lyubashevsky, V., Seiler, G.: Practical product proofs for lattice commitments. In: Miccian-
+     cio, D., Ristenpart, T. (eds.) CRYPTO 2020, Part II. LNCS, vol. 12171, pp. 470–499. Santa Barbara,
+     CA, USA (Aug 17–21, 2020). https://doi.org/10.1007/978-3-030-56880-1_17
+ [6] Beullens, W., Seiler, G.: LaBRADOR: Compact proofs for R1CS from module-SIS. pp. 518–548. LNCS,
+     Santa Barbara, CA, USA (Aug 2023). https://doi.org/10.1007/978-3-031-38554-4_17
+ [7] Bishnoi, A., Clark, P.L., Potukuchi, A., Schmitt, J.R.: On zeros of a polynomial in a finite grid. Com-
+     binatorics, Probability and Computing 27(3), 310–333 (2018)
+ [8] Boneh, D., Chen, B.: LatticeFold: A lattice-based folding scheme and its applications to succinct proof
+     systems. In: ASIACRYPT 2025, Part III. pp. 330–362. LNCS (Dec 7–11, 2025). https://doi.org/10.
+     1007/978-981-95-5099-9_11
+ [9] Boneh, D., Chen, B.: LatticeFold+: Faster, simpler, shorter lattice-based folding for succinct proof
+     systems. pp. 327–361. LNCS, Santa Barbara, CA, USA (Aug 2025). https://doi.org/10.1007/
+     978-3-032-01907-3_11
+[10] Bünz, B., Chen, B.: Protostar: Generic efficient accumulation/folding for special-sound protocols.
+     In: ASIACRYPT 2023, Part II. pp. 77–110. LNCS (Dec 7–11, 2023). https://doi.org/10.1007/
+     978-981-99-8724-5_3
+[11] Bünz, B., Chiesa, A., Fenzi, G., Wang, W.: Linear-time accumulation schemes. In: TCC 2025, Part I.
+     pp. 369–399. LNCS (Nov 2025). https://doi.org/10.1007/978-3-032-12287-2_13
+[12] Bünz, B., Mishra, P., Nguyen, W., Wang, W.: Accumulation Without Homomorphism. In: Meka, R.
+     (ed.) 16th Innovations in Theoretical Computer Science Conference (ITCS 2025). Leibniz International
+     Proceedings in Informatics (LIPIcs), vol. 325, pp. 23:1–23:25. Schloss Dagstuhl – Leibniz-Zentrum für
+     Informatik, Dagstuhl, Germany (2025). https://doi.org/10.4230/LIPIcs.ITCS.2025.23, https://
+     drops.dagstuhl.de/entities/document/10.4230/LIPIcs.ITCS.2025.23
+[13] Chen, B.: Symphony: Scalable SNARKs in the random oracle model from lattice-based high-arity folding.
+     Cryptology ePrint Archive, Report 2025/1905 (2025), https://eprint.iacr.org/2025/1905
+[14] Chen, S., Cheon, J.H., Kim, D., Park, D.: Verifiable computing for approximate computation. Cryptology
+     ePrint Archive, Paper 2019/762 (2019), https://eprint.iacr.org/2019/762
+[15] Chiesa, A., Tromer, E.: Proof-carrying data and hearsay arguments from signature cards. In: Innovations
+     in Computer Science - ICS 2010, Tsinghua University, Beijing, China, January 5-7, 2010. Proceedings.
+     pp. 310–331 (2010)
+[16] Cini, V., Malavolta, G., Nguyen, N.K., Wee, H.: Polynomial commitments from lattices: Post-quantum
+     security, fast verification and transparent setup. pp. 207–242. LNCS, Santa Barbara, CA, USA (Aug
+     2024). https://doi.org/10.1007/978-3-031-68403-6_7
+[17] Eagen, L., Gabizon, A.: ProtoGalaxy: Efficient ProtoStar-style folding of multiple instances. Cryptology
+     ePrint Archive, Report 2023/1106 (2023), https://eprint.iacr.org/2023/1106
+[18] Esgin, M.F., Steinfeld, R., Sakzad, A., Liu, J.K., Liu, D.: Short lattice-based one-out-of-many proofs
+     and applications to ring signatures. In: Deng, R.H., Gauthier-Umaña, V., Ochoa, M., Yung, M. (eds.)
+     ACNS 19. LNCS, vol. 11464, pp. 67–88. Bogota, Colombia (Jun 5–7, 2019). https://doi.org/10.
+     1007/978-3-030-21568-2_4
+[19] Fenzi, G., Knabenhans, C., Nguyen, N.K., Pham, D.T.: Lova: Lattice-based folding scheme from un-
+     structured lattices. In: ASIACRYPT 2024, Part IV. pp. 303–326. LNCS (Dec 7–11, 2024). https:
+     //doi.org/10.1007/978-981-96-0894-2_10
+[20] Garreta, A., Lipmaa, H., Luhaäär, U., Osadnik, M.: Cyclo: Lightweight lattice-based folding via partial
+     range checks. In: Advances in Cryptology – EUROCRYPT 2026. pp. 33–62. Springer Nature Switzerland,
+     Cham (2026)
+[21] Garreta, A., Manzur, I.: FLI: Folding lookup instances. pp. 402–435. LNCS (Dec 7–11, 2024). https:
+     //doi.org/10.1007/978-981-96-0935-2_13
+[22] Klooß, M., Lai, R.W.F., Nguyen, N.K., Osadnik, M.: RoK, paper, SISsors toolkit for lattice-based
+     succinct arguments - (extended abstract). pp. 203–235. LNCS (Dec 7–11, 2024). https://doi.org/10.
+     1007/978-981-96-0935-2_7
+[23] Klooß, M., Lai, R.W.F., Nguyen, N.K., Osadnik, M.: RoK and roll - verifier-efficient random projection
+     for Õpλq-size lattice arguments - (extended abstract). In: ASIACRYPT 2025, Part III. pp. 297–329.
+     LNCS (Dec 7–11, 2025). https://doi.org/10.1007/978-981-95-5099-9_10
+[24] Klooss, M., Lai, R.W.F., Nguyen, N.K., Osadnik, M., Tucci, L.: RoKoko: Lattice-based succinct argu-
+     ments, a committed refinement. Cryptology ePrint Archive, Paper 2026/575 (2026), https://eprint.
+     iacr.org/2026/575
+[25] Kothapalli, A., Parno, B.: Algebraic reductions of knowledge. In: CRYPTO 2023, Part IV. pp. 669–701.
+     LNCS, Santa Barbara, CA, USA (Aug 2023). https://doi.org/10.1007/978-3-031-38551-3_21
+[26] Kothapalli, A., Setty, S., Tzialla, I.: Nova: Recursive zero-knowledge arguments from folding schemes.
+     In: Dodis, Y., Shrimpton, T. (eds.) CRYPTO 2022, Part IV. LNCS, vol. 13510, pp. 359–388. Santa
+     Barbara, CA, USA (Aug 15–18, 2022). https://doi.org/10.1007/978-3-031-15985-5_13
+[27] Kothapalli, A., Setty, S.T.V.: HyperNova: Recursive arguments for customizable constraint sys-
+     tems. pp. 345–379. LNCS, Santa Barbara, CA, USA (Aug 2024). https://doi.org/10.1007/
+     978-3-031-68403-6_11
+[28] Langlois, A., Stehlé, D.: Worst-case to average-case reductions for module lattices 75(3), 565–599 (2015).
+     https://doi.org/10.1007/s10623-014-9938-4
+[29] Lyubashevsky, V., Micciancio, D.: Generalized compact Knapsacks are collision resistant. In: Bugliesi,
+     M., Preneel, B., Sassone, V., Wegener, I. (eds.) ICALP 2006, Part II. LNCS, vol. 4052, pp. 144–155.
+     Springer, Heidelberg, Germany, Venice, Italy (Jul 10–14, 2006). https://doi.org/10.1007/11787006_
+     13
+[30] Nguyen, N.K., Seiler, G.: Greyhound: Fast polynomial commitments from lattices. pp. 243–275. LNCS,
+     Santa Barbara, CA, USA (Aug 2024). https://doi.org/10.1007/978-3-031-68403-6_8
+[31] Nguyen, W., Boneh, D., Setty, S.: Revisiting the nova proof system on a cycle of curves. Cryptology
+     ePrint Archive, Report 2023/969 (2023), https://eprint.iacr.org/2023/969
+[32] Nguyen, W., Setty, S.: Neo and superneo: Post-quantum folding with pay-per-bit costs over
+     small fields. p. 492–523. Springer-Verlag, Berlin, Heidelberg (2026). https://doi.org/10.1007/
+     978-3-032-35424-2_17, https://doi.org/10.1007/978-3-032-35424-2_17
+[33] Nguyen, W.D., Datta, T., Chen, B., Tyagi, N., Boneh, D.: Mangrove: A scalable framework for folding-
+     based SNARKs. pp. 308–344. LNCS, Santa Barbara, CA, USA (Aug 2024). https://doi.org/10.
+     1007/978-3-031-68403-6_10
+[34] Nitulescu, A., Paslis, N., Ràfols, C.: FLIP-and-prove r1CS. IACR Communications in Cryptology 2(4)
+     (2026). https://doi.org/10.62056/ayc3tx4e-
+[35] Pauer, F.: Gröbner bases with coefficients in rings. Journal of Symbolic Computation 42(11-12), 1003–
+     1011 (2007)
+[36] Peikert, C., Rosen, A.: Efficient collision-resistant hashing from worst-case assumptions on cyclic lattices.
+     In: Halevi, S., Rabin, T. (eds.) TCC 2006. LNCS, vol. 3876, pp. 145–166. New York, NY, USA (Mar 4–7,
+     2006). https://doi.org/10.1007/11681878_8
+[37] Setty, S., Thaler, J., Wahby, R.: Customizable constraint systems for succinct arguments. Cryptology
+     ePrint Archive, Report 2023/552 (2023), https://eprint.iacr.org/2023/552
+
+
+                                                       23
+[38] Valiant, P.: Incrementally verifiable computation or proofs of knowledge imply time/space efficiency. In:
+     Canetti, R. (ed.) TCC 2008. LNCS, vol. 4948, pp. 1–18. San Francisco, CA, USA (Mar 19–21, 2008).
+     https://doi.org/10.1007/978-3-540-78524-8_1
+
+
+
+
+                                                     24
+A      Deferred Preliminaries
+A.1     Commitments
+Definition 11. A commitment scheme is a tuple of algorithms pSetup, Com, VerComq that work as follows:
+        ` ˘
+– Setup 1λ Ñ ck takes as input the security parameter in unary and returns the commitment key ck, and
+  descriptions of the input space D, commitment space C and opening space O.
+– Compck, vq Ñ pc, oq takes the commitment key ck and a value v P D, and outputs a commitment c and an
+  opening o.
+– VerCompck, c, v, oq Ñ b takes as input a commitment c, a value v and an opening o, and accepts pb “ 1q
+  or rejects pb “ 0q.
+   A commitment scheme should satisfy the correctness and binding properties, and often they also satisfy
+a hiding property.
+Correctness. For all λ P N and any input v P D we have:
+                     “          ` ˘                                                ‰
+                   Pr ck Ð Setup 1λ , pc, oq Ð Compck, vq : VerCompck, c, v, oq “ 1 “ 1
+Binding. For every polynomial-time adversary A, the following probability is negligible in the security
+parameter
+  “              ` ˘ `              ˘                                                         `          ˘    ‰
+Pr ck Ð Setup 1λ , c, v, o, v 1 , o1 Ð Apckq : v ‰ v 1 ^ VerCompck, c, v, oq “ 1 ^ VerCom ck, c, v 1 , o1 “ 1
+                       ` ˘
+Hiding. For ck Ð Setup 1λ and @v, v 1 P D, the following two distributions are statistically close: Compck, vq «
+Com pck, v 1 q .
+
+B      Full Description of Protogalaxy
+B.1     Protogalaxy Description
+Protogalaxy [17] folds a set of k witnesses w1 , . . . , wk that satisfy a base polynomial relation defined by
+                                       !       ˇ                                )
+                                Ξ :“ pt, wq ˇ t “ Compwq ^ f pwq “ 0n .                                        (4)
+                                               ˇ
+
+for some polynomial map f “ pf1 , . . . , fn q : FM Ñ Fn of degree d defined over a finite field F and an
+additively homomorphic commitment scheme Com.
+    We present a description of Protogalaxy, which we generalize to work over arbitrary Lagrange domains
+H Ă F that are not necessarily a subgroup.5 We fix positive integers d, k ă śn, and denote t :“ log n. We also
+let L0 pXq, L1 pXq, . . . , Lk pXq be the Lagrange basis over H, and ZpXq :“ aPH pX ´ aq be the corresponding
+vanishing polynomial. We present the protocol in Figure 4 and state it as a reduction of knowledge below.
+For the proof, we refer to [17].
+Theorem 4. The protocol in Figure 4 is a reduction of knowledge for the relations Ξrand ˆ Ξ k Ñ Ξrand .
+
+C      Folding Range Proofs
+                                                                        cyc
+In this section, we instantiate the batched cycle folding range proof ΠRP   (Proposition 1) for k ě 0 ternary
+fresh witnesses, an incoming accumulator w0 of norm bound γ, and an intermediate folding accumulator w1
+of norm bound γ 1 . Following Neo [32] and Cyclo [20], the prover packs the balanced ternary decompositions
+of both w0 and w1 into a single extension commitment, proves ternarity and consistency with t0 and t1 in
+                                                                                           RP
+one batched sumcheck, and folds the resulting claims into the range-proof accumulator ΞB     RP
+                                                                                                . (Omitting w1
+immediately recovers the standalone folding range proof of Definition 7.)
+5
+    The most efficient instantiation, however, is when H is indeed the subgroup of roots of unity of F of order k ` 1
+    for a power-of-two k ` 1, due to the advantage of efficient FFT-based polynomial arithmetic.
+
+
+                                                          25
+           Prover input: Instance-witness pairs ppt0 , β, eq, w0 q and tpti , wi quiPrks
+           Verifier input: Instances pt0 , β, eq and tti uiPrks
+
+            Prover                                                                           Verifier
+                                                                          δ Ð$ F
+                                                                       ÐÝÝÝÝÝÝÝÝÝÝ
+                                    t´1                                                                                   t´1
+            δ :“ pδ, δ 2 , . . . , δ 2 q                                                     δ :“ pδ, δ 2 , . . . , δ 2         q
+                        řn
+            F pXq :“          powi pβ ` Xδq fi pw0 q
+                       i“1
+                                                                         F1 , . . . , F t
+            Let Fi be the i-th coef. of F pXq                          ÝÝÝÝÝÝÝÝÝÝÑ
+                                                                          α Ð$ F
+                                                                       ÐÝÝÝÝÝÝÝÝÝÝ
+            β ˚ :“ β ` α ¨ δ                                                                 β ˚ :“ β ` α ¨ δ
+                             t                                                                                    t
+                                   Fi α i                                                                              Fi α i
+                             ř                                                                                    ř
+            F pαq :“ e `                                                                     F pαq :“ e `
+                             i“1             ˜                    ¸                                              i“1
+                        n                        k
+                        ř               ˚        ř
+            GpXq :“          powi pβ q fi             Lj pXqwj
+                       i“1                      j“0
+
+            Compute KpXq such that:
+            GpXq “ F pαqL0 pXq ` ZpXqKpXq
+                                                                          KpXq
+                                                                       ÝÝÝÝÝÝÝÝÝÝÑ
+                                                                          γ Ð$ F
+                                                                       ÐÝÝÝÝÝÝÝÝÝÝ
+            e˚ :“ F pαqL0 pγq ` ZpγqKpγq                                                     e˚ :“ F pαqL0 pγq ` ZpγqKpγq
+                    k                                                                                  k
+            w˚ :“                                                                            t˚ :“
+                    ř                                                                                  ř
+                          Li pγqwi                                                                           Li pγqti
+                    i“0                                                                                i“0
+
+
+                                    Fig. 4. Protogalaxy folding protocol Ξrand ˆ Ξ k Ñ Ξrand
+
+
+
+C.1    Overview and Side Accumulator
+
+
+
+Extension commitment. Let ℓ :“ log2 m and ν :“ log2 N . For norm bounds γ ă γ 1 , let τ0 :“ rlog3 p2γ ` 1qs
+and τ 1 :“ rlog3 p2γ 1 ` 1qs be the lengths of their balanced ternary decompositions, set h :“ rlog2 pτ0 ` τ 1 qs,
+                                                                     h
+and define two disjoint balanced ternary gadget vectors g0 , g1 P Z2q :
+
+
+                     g0 :“ pg0,0 , . . . , g0,τ0 ´1 , 0, . . . , 0q,        g1 :“ p0τ0 , g01 , . . . , gτ1 1 ´1 , 0, . . . , 0q,
+
+      řτ0 ´1             řτ 1 ´1                                        m
+with i“0                                      p :“ 2h m, and let A
+             g0,i “ γ and i“0 gi1 “ γ 1 . Let m                  p P Rκˆx
+                                                                      q   be the commitment matrix whose
+first m columns form A; throughout this section, length-m vectors w P Rm   q are implicitly zero-padded to
+   m
+Rq , so Aw “ Aw.
+   x    p
+   Given w0 , w1 P Rm                                              1   1
+                            q with }w0 } ď γ and }w } ď γ , the prover computes their balanced ternary de-
+                          řτ0 ´1                                1
+                                                            ř τ   ´1
+compositions w0 “ i“0 g0,i d0,i and w1 “ i“0 gi1 d1i with ternary limbs, packs both into a single vector
+d :“ pd0,0 } ¨ ¨ ¨ }d0,τ0 ´1 }d10 } ¨ ¨ ¨ }d1τ 1 ´1 }0q P Rm
+                                                           q , and sends the single extension commitment td :“ Ad mod q.
+                                                           x                                                   p
+
+
+                                                                       26
+Additive folding and side accumulator. Set ℓp :“ log2 m             p :“ ℓp ` ν. For w P Rm
+                                                      p “ h ` ℓ and µ                                ℓp
+                                                                                          q and r P Zq ,
+                                                                                          x
+
+write the multilinear extension of w as
+                                   ÿ                                       ℓp
+                                                                           ź  `                             ˘
+                       wprq :“
+                       r                     eqpr, bq wb ,   eqpr, bq :“          bs rs ` p1 ´ bs qp1 ´ rs q .
+                                 bPt0,1uℓp                                 s“1
+
+                                                        RP
+As in Cyclo [20], because the side accumulator ΞB         RP
+                                                             (Definition 12) is linear, the folding random linear
+combination sets the coefficient of wRP to 1, letting }wRP } grow linearly with the number of iterations.
+     The prover and verifier run one batched sumcheck (not involving wRP ) that simultaneously checks ternar-
+                                         řτ0 ´1                        řτ 1 ´1
+ity of d, w1 , . . . , wk and consistency i“0   g0,i d0,i “ w0 and i“0 gi1 d1i “ w1 , ending at a fresh point
+                                                                                                           ˚
+r1 . Using cross-evaluations at r0 and r1 , additive folding yields two evaluation claims U0 “ w         r RP pr0 q and
+         ˚                                ˚
+V1 “ w r RP pr1 q on the updated vector wRP . The prover collapses them into a single evaluation  `   claim  at  a ran-
+                                                                                                                      ˘
+                                                                                               ˚
+dom point r˚ on the line p1´Xqr0 `Xr1 by sending the univariate polynomial GpXq :“ w         r RP   p1´Xqr0 `Xr1 .
+
+Definition 12 (Range-Proof Accumulator). For p          A P Rκˆx
+                                                              q
+                                                                 m
+                                                                    and a norm bound BRP ě 0, we define
+                 #                                                                               +
+          RP
+                   `                    κ    ℓp              m
+                                                                ˘ pAwRP “ tRP mod q,
+         ΞBRP :“     ptRP , r, uRP q P Rq ˆ Zq ˆ Rq ; wRP P Rq :
+                                                             x
+                                                                                                   .
+                                                                   }wRP } ď BRP , w
+                                                                                  r RP prq “ uRP
+
+C.2       Batched Range Proof PGL-RP
+Following Cyclo [20], we connect coefficient-level sumcheck evaluations over Zq to ring evaluations over Rq
+via the following linearity identity.
+Lemma 5. For w P Rm                          m
+                                             xN
+                  q , let z :“ vecpcfpwqq P Zq
+                  x
+                                                be its coefficient vector with multilinear extension
+zr : Zℓq ˆ Zνq Ñ Zq . For all r1 P Zℓq and r2 P Zνq , zrpr1 , r2 q “ xeqpr2 , ¨q, cfp r
+                                                                                     wpr1 qqy.
+      p                                 p
+
+
+     Figure 5 presents our batched range proof PGL-RP.
+Theorem 5. Let q ą 3 be a prime of size 2Ωpλq , C Ă Rq be a strong sampling set with expansion factor
+T , ϱ, ϱ1 ě 1, and γ ă γ 1 ă q{2. Set ∆ :“ T p1 ` γ ` γ 1 ` kq, and let BRP ě 0, BRP      1
+                                                                                               ě BRP ` ∆, and
+             1                   8,q
+BRP,ext :“ BRP ` ∆. Under MSISκ,x m,Bsis,RP where
+                              `     1        1                1
+                                                                                               ˘
+                Bsis,RP :“ max 8T BRP , 2ϱBRP  ` 2T γext , 2ϱBRP ` 2T Bext , 2ϱ1 BRP
+                                                                                  1         1
+                                                                                     ` 2T γext   ,
+PGL-RP (Figure 5) is a two-stage batched cycle folding range proof (Proposition 1) for B “ 1, accumulator
+bounds pγ, γ 1 q, and side-accumulator bounds pBRP , BRP
+                                                      1
+                                                         , BRP,ext q.
+                                                 ˚
+Proof. Completeness follows from Lemma 5 and }wRP  } ď BRP ` T p1 ` γ ` γ 1 ` kq ď BRP
+                                                                                    1
+                                                                                       .
+                                             ˚     RP
+   For soundness, given an accepting output wRP P ΞB 1 :
+                                                                    RP
+
+
+1.   Line check. Under MSIS8,q  κ,x
+                                           ˚                   ˚
+                                      1 , tRP uniquely binds wRP . Applying Schwartz–Zippel over α Ð$ Zq to
+                                  m,2BRP
+                           ˚                                  ℓp            ˚                   ˚
+     each coefficient of w
+                         r RP pp1 ´ Xqr0 ` Xr1 q ´ GpXq P Rď q rXs yields w
+                                                                          r RP pr0 q “ U0 and w
+                                                                                              r RP pr1 q “ V1 .
+2.   Weak openings and batched sumcheck. Rewinding each challenge in tχd , χ1 , χ0 , . . . , χk u independently
+     (without needing any relaxed openings) with the remaining challenges fixed yields differences ∆ P C ´C Ď
+                                                  1˚          ˚
+     Rˆ                                                                              1
+       q (}∆}op ď 2T ) and short vectors u :“ wRP ´ wRP satisfying }u} ď 2BRP and Au “ ∆t mod q for
+                                                                                             p
+                                                                                   ´1
+     each corresponding commitment t P ttd , t , t0 , . . . , tk u. Setting wd :“ ∆d ud , wmid :“ p∆1 q´1 u1 , and
+                                               1                             1             1
+
+     wj1 :“ ∆´1                m
+              j uj mod q P Rq (j P r0, ks) gives vectors uniquely determined before the sumcheck under
+                               x
+          8,q
+     MSISκ,x
+           m,8T B 1 matching the claimed evaluations at r0 and r1 . By Lemma 5, sumcheck soundness over
+                  RP
+                                                                                                                  1
+     Zq , and Schwartz–Zippel over ρ and τ “ pτlimb , τ 1 q, both wd1 (comprising limbs pd0,i qτi“0
+                                                                                                 0 ´1
+                                                                                                      and pd1i qτi“0
+                                                                                                                   ´1
+                                                                                                                      )
+             1                                    1       ℓ`ν
+                                                                        řτ0 ´1             ř           1
+     and pwj qjPrks are ternary, and for each x P t0, 1u       we have i“0 g0,i pd0,i qx1 “ xlimb pw0 qxlimb ,x1 and
+     řτ 1 ´1 1 1        ř         1
+       i“0 gi pdi qx1 “   xlimb pwmid qxlimb ,x .
+                                               1
+
+
+
+
+                                                               27
+                                                                RP
+Prover input: Public parameters, pptRP , r0 , uRP q; wRP q P ΞB   RP
+                                                                     , accumulators pt0 ; w0 q with }w0 } ď γ and
+  1   1         1     1
+pt ; w q with }w } ď γ , and k ě 0 fresh pairs ptj ; wj qjPrks with }wj } ď 1.
+Verifier input: Public parameters, ptRP , r0 , uRP q, commitments t0 , t1 , ptj qjPrks , and gadget vectors
+            h
+g0 , g1 P Z2q .
+Prover                                                                                                                                     Verifier
+                     řτ0 ´1                    řτ 1 ´1
+Decompose w0 “ i“0 g0,i d0,i , w1 “ i“0 gi1 d1i
+Pack d :“ pd0,0 } ¨ ¨ ¨ }d1τ 1 ´1 }0q, td :“ p
+                                             Ad mod q
+      r 0 q, u1 :“ w
+ud :“ dpr             r 1 pr0 q
+@j P r0, ks, uj :“ wr j pr0 q
+                                                         td , ud , u1 , puj qjPr0,ks
+                                                         ÝÝÝÝÝÝÝÝÝÝÝÝÝÝÑ
+                                                                                                                τ “ pτlimb , τ 1 q Ð Zhq ˆ Zℓ`ν
+                                                                                                                                            q
+                                                                                                                                         ρ Ð Zq
+                                                                        τ, ρ
+                                                                ÐÝÝÝÝÝÝ
+zd :“ vecpcfpdqq, z1 :“ vecpcfpw1 qq
+@j P r0, ks, zj :“ vecpcfpwj qq
+Run µp-round    ” sumcheck for:`                ˘
+                           rd pxq zrd pxq2 ´ 1
+ř
+  x“pxlimb ,x1 q eqpτ , xq z
+                 řk             `             ˘
+  `eqpτ , xq j“1 ρj zrj pxq zrj pxq2 ´ 1
+                       `                           ˘
+  `ρk`1 eqpτ 1 , x1 q gr0 pxlimb qr
+                                  zd pxq ´ zr0 pxq ı
+                       `                          ˘
+  `ρk`2 eqpτ 1 , x1 q gr1 pxlimb qr
+                                  zd pxq ´ zr1 pxq “ 0
+                                                          SumcheckÑpr          ,e    q
+                                                         ÐÝÝÝÝÝÝÝÝÝSC
+                                                                   ÝÝÝSCÝÑ
+Parse rSC “ pr1 , r2 q P Zℓq ˆ Zνq                                                                           Parse rSC “ pr1 , r2 q P Zℓq ˆ Zνq
+                           p                                                                                                                   p
+
+                                      1    1
+vRP :“ wr RP pr1 q, vd :“ rdpr1 q, v :“ w
+                                        r pr1 q
+@j P r0, ks, vj :“ w r j pr1 q
+                                                         vRP , vd , v 1 , pvj qjPr0,ks
+                                                         Ý
+                                                         ÝÝÝÝÝÝÝÝÝÝÝÝÝÝ
+                                                                      Ñ
+                                                                                         yd :“ xeqpr2 , ¨q, cfpvd qy, y 1 :“ xeqpr2 , ¨q, cfpv 1 qy
+                                                                                                      @j P r0, ks, yj :“ xeqpr2 , ¨q, cfpvj qy
+                                                                                                      Parse rSC “ prlimb , r1 q P´Zhq ˆ Zℓ`ν q
+                                                                                                                     ?
+                                                                                                       Check eSC “ eqpτ , rSC q yd pyd2 ´ 1q
+                                                                                                                                                ¯
+                                                                                                                       ` kj“1 ρj yj pyj2 ´ 1q
+                                                                                                                        ř
+                                                                                                                     ´    `                     ˘
+                                                                                                       `eqpτ 1 , r1 q ρk`1 gr0 prlimb qyd ´ y0
+                                                                                                                         `                    ˘ ¯
+                                                                                                                   `ρk`2 gr1 prlimb qyd ´ y 1
+                                                                                                                         χd , χ 1 , χ 0 , . . . , χ k Ð C
+                                                                    1
+                                                             χ , χ , χ ,...,χ
+                                                                  0
+                                                           ÐÝdÝÝÝÝÝ   k
+                                                                   ÝÝÝÝ
+                                                                      Ý
+Update witness:
+  ˚
+     :“ wRP ` χd d ` χ1 w1 ` kj“0 χj wj
+                               ř
+wRP
+Update commitment & evaluations:                                                                    Update commitment & evaluations:
+                            řk                                                                                                  řk
+t˚                     1 1
+ RP :“ tRP ` χd td ` χ t `         χj tj                                                           t˚                     1 1
+                                                                                                    RP :“ tRP ` χd td ` χ t `     j“0 χj tj
+                             řj“0
+U0 :“ uRP ` χd ud ` χ1 u1 ` kj“0 χj uj                                                             U0 :“ uRP ` χd ud ` χ1 u1 ` kj“0 χj uj
+                                                                                                                                ř
+
+V1 :“ vRP ` χd vd ` χ1 v 1 ` kj“0 χj vj                                                             V1 :“ vRP ` χd vd ` χ1 v 1 ` kj“0 χj vj
+                            ř                                                                                                   ř
+
+            ˚
+               `                 ˘        ℓp
+GpXq :“ w r RP   p1 ´ Xqr0 ` Xr1 P Rď    q rXs
+                                                                   GpXq
+                                                               ÝÝÝÝÝÝÝÑ
+                                                                                                                                ?                  ?
+                                                                                             Check degpGq ď p
+                                                                                                            ℓ, Gp0q “ U0 , Gp1q “ V1
+                                                                                                                             α Ð Zq
+                                                                         α
+                                                              ÐÝÝÝÝÝÝÝÝ
+Update point & evaluation:                                                                                   Update point & evaluation:
+r˚ :“ p1 ´ αqr0 ` αr1 , u˚
+                         RP :“ Gpαq                                                                  r˚ :“ p1 ´ αqr0 ` αr1 , u˚
+                                                                                                                              RP :“ Gpαq
+
+
+
+                                     Fig. 5. Batched Cycle Folding Range Proof PGL-RP.
+
+                                                                  28
+3. Per-instance MSIS binding (Stages 1 and 2). For any commitment t P tt1 , t0 , . . . , tk u provided with a
+                                                                                                                              `
+   relaxed opening pw, sq (zero-padded to Rm             x
+                                                         q ), the corresponding weak opening pu, ∆q satisfies p             A su ´
+                     ˘
+   ∆psw mod qq “ 0 mod q with norm at most Bsis,RP . By MSIS, this kernel vector vanishes, so its extracted
+   vector equals pw}0q mod q (in particular, all blocks i ě 1 vanish).
+                                             acc                             1             1                      2
+                                                                                                                        řτ 1 ´1
+   – Stage (1): Given pwext    1
+                                  , s1 q P Ξf,n,γ 1 ,ϱ1 , binding yields wmid “ pwext }0q mod q, so w               :“ i“0 gi1 d1i
+                                                  ext
+                                                                                                   acc
+      satisfies }w2 } ď γ 1 ă q{2 and w2 “ wext       1
+                                                          mod q, giving pt1 , β ˚ , e1 ; w2 q P Ξf,n,γ  1.
+
+   – Stage (2): Given additionally pw0 , s0 q P Ξf,n,γext ,ϱ and pwj , sj qjPrks P pΞf,n,Bext ,ϱ qk , binding gives wj1 “
+                                                           acc                                  fold
+                                                                                                           řτ0 ´1
+      pwj }0q mod q for j P r0, ks. Hence ptj ; wj q P Ξf,n,1 for j P rks, and w02 :“ i“0                         g0,i d0,i satisfies
+                                                                                  acc
+      }w02 } ď γ ă q{2 and w02 “ w0 mod q, giving pt0 , β, e; w02 q P Ξf,n,γ             .
+                                                 ˚
+                                                                                      řk
+4. Extraction of wRP . Setting wRP :“ wRP             ´ χd wd1 ´ χ1 w2 ´ χ0 w02 ´ j“1 χj wj yields p        AwRP “ tRP mod q,
+                                  1  1
+                                           řk                                       1                 1
+   w
+   r RP pr0 q “ U0 ´ χd ud ´ χ u ´ j“0 χj uj “ uRP , and }wRP } ď BRP ` T p1 ` γ ` γ ` kq “ BRP,ext , hence
+                                 RP
+   pptRP , r0 , uRP q; wRP q P ΞB RP,ext
+                                         .                                                                                         [
+                                                                                                                                   \
+                                                                     1
+Corollary 2 (ProtogaLattice). Let b :“ rpγ 1 ` 1q1{k s, γ “ p2k 1 ´ 1qT pb ´ 1q ă γ 1 ă q{2 with T γ `
+                                                                                                    p :“ 2h m. Set
+p2k ´ 1qT ` 1 ď γ 1 , τ0 :“ rlog3 p2γ ` 1qs, τ 1 :“ rlog3 p2γ 1 ` 1qs, h :“ rlog2 pτ0 ` τ 1 qs, and m
+                                                   1    k1
+γext :“ p2k ` 1qp2T qk γ 1 , γext
+                              1
+                                  :“ 2k 1 γp2T qk ´1 bb´1
+                                                        ´1
+                                                           , and for any depth D ě 1 let BD :“ DT pγ ` γ 1 ` k ` 1q
+and                           `                      1                                    1             ˘
+               Bsis :“ max 2p2T qk γext , 2p2T qk γext 1
+                                                          , 4p2T qk BD ` 2T γext , 4p2T qk BD ` 2T γext
+                                                                                                    1
+                                                                                                          .
+Then ProtogaLattice is a folding and bootstrapping scheme for ternary fresh witnesses supporting D fold-
+and-bootstrap cycles (with one PGL-RP call per cycle) under MSIS8,q
+                                                                  m,Bsis .
+                                                                κ,x
+
+    The norm of the side accumulator wRP can be periodically bootstrapped by standard decompositions so
+as to extend the maximum depth.
+
+
+D     Deferred Proofs
+
+D.1    Gröbner bases over Rings
+
+Proposition 3 ([35], Proposition 7). Let G be a Gröbner basis of I. Then P P I if and only if a remainder
+of P after division by G is 0.
+
+   The following proposition provides a generalization of Buchberger’s criterion, which also induces an
+algorithm for computing Gröbner bases over rings.
+
+Proposition 4 (Gröbner basis criterion, [35] Proposition 9). Let M :“ RrX1 , . . . , Xk s, let G be a
+finite subset of M zt0u, and let I :“ xGyM . For any non-empty subset E Ă G, let SE be a finite set of
+generators of the R-module              #          ˇ              +
+                                                   ˇÿ
+                                                       c lcpeq “ 0
+                                                   ˇ
+                                          pce qePE ˇ
+                                                   ˇePE e
+
+of syzygies of plcpeqq. Then, the following assertions are equivalent:
+
+1. G is a Gröbner basis for I
+2. For all E Ă G and for all pce qePE P SE a remainder of
+                                               ÿ
+                                                  ce X m´degpeq e,
+                                                         ePE
+
+    where m “ pmaxePE pdegpeqi qqiPrks after division by G is 0.
+
+
+                                                                29
+D.2    Proof of Theorem 1
+Proof. We split the proof in 4 claims.
+CLAIM 1: The subset of points y “ py0 , . . . , yk´1 q P Rkq with yj , 1 ´ yj P Rˆ       q Y t0u in the variety of I (i.e.
+the set of common zeros of all polynomials of I) is the set of k ` 1 points tPj , j P r0, ksu, where Pj ’s last j
+coordinates are ones and the others are zeros.
+    Let us find such zeros of I, first considering all k equations Zjj pyq “ yj p1 ´ yj q “ 0, with j P r0, k ´ 1s.
+Since yj and 1 ´ yj are invertible or zero, we have that @j P r0, k ´ 1s, yj P t0, 1u.
+Initialization: If k “ 1, the invertible-or-zero points in the variety are the two points y0 “ 0 and y0 “ 1.
+Induction: Assume that for k variables these points are tPj , j P r0, ksu, where Pj ’s last j coordinates are
+ones and the others are zeros. We consider the next case for k ` 1 variables. Let I 1 :“ xpZj,j`1 qjPr0,k´1s y `
+xpZjj qjPr0,ks y. Again, we have yj P t0, 1u for all j P r0, ks. If yk “ 0, it follows from Zk´1,k pyq “ yk´1 p1´yk q “
+0 that yk´1 “ 0, thus by the induction hypothesis, the only point for which yk “ 0 is p0, . . . , 0q. If yk “ 1,
+then we have no additional constraint on yk´1 , thus the concatenation of any point Pj of I and 1 is a zero
+of I 1 . In the end, the invertible-or-zero points in the variety of I 1 form the set of k ` 2 points of the next
+induction step:
+                                        tp0, . . . , 0q and @j P r0, ks, pPj ||1qu.
+
+CLAIM 2: The polynomial wk˚ pYq interpolates the wj ’s over tPj , j P r0, ksu, i.e. wk˚ pPk´j q “ wj for all
+j P r0, ks.
+    Recall that via Lemma 4,
+                                                 k
+                                                 ÿ
+                              wk˚ pYq “ Y0 w0 `    pYj ´ Yj´1 qwj .
+                                                            j“1
+                                       řk
+Define polynomials cj such that wk˚ “ j“0 cj wj , i.e. c0 “ Y0 , ck “ 1 ´ Yk´1 , and for all j P r1, k ´ 1s,
+cj “ Yj ´ Yj´1 . Since Y0 is zero across all the Pℓ ’s except Pk “ p1, . . . , 1q, we have c0 pPℓ q “ 0 for all
+ℓ P r0, k ´ 1s and c0 pPk q “ 1. Conversely, ck pP0 q “ 1 and ck pPℓ q “ 0 for all ℓ P rks. For all other coefficients
+cj with j P r1, k ´ 1s, consecutive coordinates of Pℓ are equal except between indices k ´ ℓ ´ 1 and k ´ ℓ,
+thus cj pPℓ q “ 0 for all ℓ ‰ k ´ j and cj pPk´j q “ 1. It follows that @j, ℓ P r0, ks, cj pPℓ q “ 1 if ℓ “ k ´ j and 0
+otherwise.
+CLAIM 3: Let M “ Rq rY0 , . . . , Yk´1 s. The evaluation map ϕ : M{I ÝÑ Rk`1
+                                                                         q   defined by
+                                               ϕprP sq ÞÑ pP pPj qqjPr0,ks
+is an isomorphism of Rq -modules.
+     Since every Z P I vanishes on P0 , . . . , Pk by Claim 1, ϕ is well-defined on M{I. Consider the span-
+                                                                                              a0      ak´1
+ning set B “ pY0 , . . . , Yk´1 , 1q of ś M{I. Indeed, for any monomial U “ Y0 ¨ ¨ ¨ Yk´1 , the generators
+Z00 , . . . , Zk´1,k´1 P I give U ” i:ai ‰0 Yi pmod Iq. Next, because Zj,j`1 “ Yj p1 ´ Yj`1 q P I, we have
+Yj ” Yj Yj`1 pmod Iq, thus by induction U ” Yimin pmod Iq with imin “ minti : ai ‰ 0u, or U “ 1 if
+ti : ai ‰ 0u is empty.
+     Evaluating B “ pY0 , . . . , Yk´1 , 1q at pP0 , . . . , Pk q, we have Yi pPj q “ 0 for all i ă k ´ j and 1 otherwise
+(while 1pPj q “ 1). Thus the pk ` 1q ˆ pk ` 1q evaluation matrix has ones on the anti-diagonal and zeros above
+it, so it is invertible over Rq . Hence B is a free Rq -basis of M{I and ϕ is an isomorphism.
+CLAIM 4: Putting the pieces together, we show that
+               ˜                           ¸ ˜                                  ¸
+                         ÿk                                k
+                                                           ÿ
+             f Y0 w0 `       pYj ´ Yj´1 qwj ´ Y0 f pw0 q `   pYj ´ Yj´1 qf pwj q P I.
+                                j“1                                    j“1
+
+By Claim 2, the polynomial
+                        ˜                                   ¸ ˜                                       ¸
+                                         k
+                                         ÿ                                     k
+                                                                               ÿ
+                 H̃pYq :“ f    Y0 w0 `       pYj ´ Yj´1 qwj ´ Y0 f pw0 q `         pYj ´ Yj´1 qf pwj q
+                                         j“1                                   j“1
+
+
+                                                           30
+vanishes on P0 , . . . , Pk (since at Pk´j it evaluates to f pwj q ´ f pwj q “ 0), thus ϕprH̃sq “ 0. Since ϕ is an
+isomorphism by Claim 3, rH̃s “ 0 in M{I, i.e. H̃ P I.                                                            \
+                                                                                                                 [
+
+
+D.3    Proof of Proposition 2
+
+Proof. To prove that G “ tZij : 0 ď i ď j ď k ´ 1u (where Zij pYq “ Yi ´ Yi Yj ) is a Gröbner basis for
+I under any degree-compatible monomial ordering, we use the extension of Buchberger’s criterion to rings
+(Proposition 4). Since all leading coefficients lcpZij q “ ´1 are equal units of Rq , for any subset E Ă G, the
+syzygy module of the leading coefficients of E is:
+                                                    ÿ
+                                                        ce “ 0.
+                                                     ePE
+
+This module is generated by vectors with one 1, one ´1 and zeros elsewhere. Hence the generalized criterion
+from Proposition 4 reduces to the usual Buchberger S-polynomial criterion, i.e. for all G1 , G2 P G with
+g1 “ lmpG1 q and g2 “ lmpG2 q, a remainder of
+
+                                                  lcmpg1 , g2 q      lcmpg1 , g2 q
+                                  SpG1 , G2 q “                 G1 ´               G2
+                                                      g1                 g2
+
+modulo G is 0.
+    Consider two polynomials Zij , Zrs P G, with 0 ď i ď j ď k ´ 1 and 0 ď r ď s ď k ´ 1.
+    The first case is when ti, ju X tr, su “ H. Here lmpZij q “ Yi Yj and lmpZrs q “ Yr Ys are coprime, and since
+lcpZij q “ lcpZrs q “ ´1 are units, SpZij , Zrs q reduces to 0 modulo G.
+    When i “ r, we have
+
+                             SpZij , Zis q “ Ys pYi ´ Yi Yj q ´ Yj pYi ´ Yi Ys q
+                                          “ Yi Ys ´ Yi Yj
+                                          “ pYi ´ Yi Yj q ´ pYi ´ Yi Ys q “ Zij ´ Zis ,
+
+thus the remainder is 0.
+   When j “ r (or symmetrically i “ s), we have
+
+                             SpZij , Zjs q “ Ys pYi ´ Yi Yj q ´ Yi pYj ´ Yj Ys q
+                                          “ Yi Ys ´ Yi Yj
+                                          “ pYi ´ Yi Yj q ´ pYi ´ Yi Ys q “ Zij ´ Zis ,
+
+therefore the remainder is 0 since i ď j “ r ď s implies i ď s and hence Zis P G.
+   When j “ s, we have
+
+                               SpZij , Zrj q “ Yr pYi ´ Yi Yj q ´ Yi pYr ´ Yr Yj q “ 0.
+
+   Finally, up to unit scaling (´Zij “ Yi Yj ´ Yi has monic leading coefficient 1), G satisfies the reduced
+Gröbner basis conditions:
+
+1. For all G P G, lcp´Gq “ 1,
+2. For all G P G, no monomial of G is in xlmpG1 q | G1 P GztGuy.
+
+Indeed, for Zij “ Yi ´ Yi Yj P G, every leading monomial in G has degree 2, so Yi R xlmpG1 q | G1 P GztZij uy;
+moreover, the only degree-2 monomial dividing Yi Yj is Yi Yj itself, and since i ď j uniquely indexes each
+unordered pair, no other G1 P G has leading monomial Yi Yj .                                                [
+                                                                                                            \
+
+
+                                                           31
+D.4     Correctness and Soundness of PGL-Fold: Proof of Theorem 2
+                                                                                       `       ˘  acc
+Proof. Correctness: Consider an honestly generated transcript of Figure 2. Let pt0 , β, eq; w0 P Ξf,n,γ,1
+                                                              fold  k
+be the input accumulator pair and let ptj ; wj qjPrks P pΞf,n,B,1 q be k fresh input pairs.
+                 `                   ˘   acc
+   We prove that pt˚ , β ˚ , e˚ q; w˚ P Ξf,n,γ              1
+                                               1 ,1 , with γ “ T γ ` pp2k ´ 1qT ` 1qB.
+                                                                                   řk       řk
+   By definition of w˚ , t˚ and the linearity of Ajtai commitments, t˚ “ j“0 cj tj “ j“0 cj Awj “
+Aw˚ mod q. For the norm bound on w˚ , we have
+                                           ›        k´1
+                                                    ÿ                                  ›
+                                   }w˚ } “ ›y0 w0 `     pyj ´ yj´1 qwj ` p1 ´ yk´1 qwk ›
+                                           ›                                           ›
+                                                         j“1
+
+                                 ď T γ ` 2T pk ´ 1qB ` pT ` 1qB
+                                          `             ˘
+                                 “ T γ ` p2k ´ 1qT ` 1 B “ γ 1 .
+                                            řn
+   To finish completeness, we show that i“1 powi pβ ˚ qfi pw˚ q “ e˚ . For each i P rns, by Theorem 1
+                                           piq
+and Proposition 2 there exist quotients pQrs q0ďrďsďk´1 such that, as polynomials in Y (with Yk “ 1),
+       ˜                           ¸
+                 ÿk                                 k
+                                                    ÿ                         ÿ
+     fi Y0 w0 `     pYj ´ Yj´1 qwj “ Y0 fi pw0 q `    pYj ´ Yj´1 qfi pwj q `         Qpiq
+                                                                                       rs pYqZrs pYq.
+                     j“1                                           j“1                           0ďrďsďk´1
+
+Evaluating at Y “ y (where c0 “ y0 ) and using fi pwj q “ 0 for all j P rks, we get
+                                                        ÿ
+                             fi pw˚ q “ c0 fi pw0 q `          Qpiq
+                                                                 rs pyqZrs pyq.                                            (5)
+                                                                   0ďrďsďk´1
+
+         řn               piq
+   Since i“1 powi pβ ˚ qQrs and Krs are quotients of the same polynomial HpYq modulo G, they are equal
+up to syzygies, so multiplying Equation (5) by powi pβ ˚ q and summing over i P rns gives
+                      n
+                      ÿ                                n
+                                                       ÿ                                ÿ
+                            powi pβ ˚ qfi pw˚ q “ c0         powi pβ ˚ qfi pw0 q `               Krs pyqZrs pyq
+                      i“1                              i“1                           0ďrďsďk´1
+                                                                      ÿ
+                                               “ c0 F pαq `                   Krs pyqZrs pyq “ e˚ .
+                                                                 0ďrďsďk´1
+
+
+Soundness. We define an extractor E that, given rewindable black-box access to a prover A, outputs
+                                                            fold
+either an MSIS solution or tuples ptj ; pw
+                                         s j , sqqjPrks P pΞf,n,Bext ,ϱ
+                                                                        qk and ppt0 , β, eq; pw            acc
+                                                                                              s 0 , sqq P Ξf,n,γ ext ,ϱ
+                                                                                                                        , where
+                            k 1                  k
+Bext “ γext :“ p2k ` 1qp2T q γ and ϱ :“ p2T q .
+Extraction: The transcripts have the form
+                       `                                                                          ˘
+                         ptj qjPr0,ks , β, e, δ, pFu quPrts , α, pKrs qr,s , y, t˚ , β ˚ , e˚ , w˚ .
+
+Our extractor E proceeds as follows:
+1. Run A to obtain an accepting base transcript with challenge y “ py0 , . . . , yk´1 q P C k and output witness
+   w˚ .
+2. For each j P r0, k ´ 1s, rewind A to the final round and send yj1 “ py0 , . . . , yj1 , . . . , yk´1 q with a freshly
+   sampled challenge yj1 Ð C, obtaining an accepting witness wj1˚ for commitment t1˚         j .
+                                            1              ˆ           ´1    ˚         1˚
+3. For each j P r0, k ´ 1s, set zj :“ yj ´ yj P C ´ C Ď Rq and ∆j :“ zj pw ´ wj q mod q.
+                                      śk´1
+                                                           s k :“ w˚ ´ k´1
+                                                                      ř
+4. Define the common slack s :“ ℓ“0 zℓ P Rˆ        q , set w            ℓ“0 yℓ ∆ℓ mod q, and recursively set
+   w
+   s j :“ w
+          s j`1 ` ∆j mod q for j “ k ´ 1 down to 0.
+5. Output pw s j , sqjPr0,ks .
+
+
+                                                                    32
+For j P r0, k ´ 1s, p∆j , zj q are relaxed openings to tj ´ tj`1 . Rewriting t˚ in terms of py0 , . . . , yk´1 q gives
+                                                       k´1
+                                                       ÿ
+                                      t˚ “ y0 t0 `           pyj ´ yj´1 qtj ` p1 ´ yk´1 qtk
+                                                       j“1
+                                                     k´1
+                                                     ÿ
+                                           “ tk `          yj ptj ´ tj`1 q,
+                                                     j“0
+
+so t˚ ´t1˚        1                                                              ˚   ˚      1˚   1˚
+        j “ pyj ´yj qptj ´tj`1 q “ zj ptj ´tj`1 q for each j P r0, k´1s. Since Aw “ t and Awj “ tj mod q,
+we obtain A∆j “ zj´1 Apw˚ ´ wj1˚ q “ tj ´ tj`1 mod q, }zj }op ď 2T , and
+
+                                                 }zj ∆j } “ }w˚ ´ wj1˚ } ď 2γ 1 .
+
+                 s j , sq are relaxed openings to tj . First, }s}op “ › k´1
+                                                                        ›ś        ›         k
+For j P r0, ks, pw                                                         ℓ“0 zℓ op ď p2T q “ ϱ. For the commit-
+                                                                                  ›
+ments,
+                                          k´1
+                                          ÿ                    k´1
+                                                               ÿ
+                          Aw s k “ Aw˚ ´      yℓ A∆ℓ “ t˚ ´        yℓ ptℓ ´ tℓ`1 q “ tk mod q,
+                                               ℓ“0                         ℓ“0
+
+and by downward induction from k ´ 1 to 0, Aws j “ Apw s j`1 ` ∆j q “ tj`1 ` ptj ´ tj`1 q “ tj mod q.
+                                    s k “ w˚ ´ k´1                    s k ` k´1
+                                               ř                           ř
+   For the norm bound, substituting w            ℓ“0 yℓ ∆ℓ into w
+                                                                sj “ w        ℓ“j ∆ℓ yields the closed form
+
+                                                       j´1
+                                                       ÿ               k´1
+                                                                       ÿ
+                                      s j “ w˚ ´
+                                      w                      yℓ ∆ℓ `         p1 ´ yℓ q∆ℓ mod q.
+                                                       ℓ“0             ℓ“j
+              `ś           ˘
+Using s∆ℓ “       m‰ℓ zm       pzℓ ∆ℓ q, we have }s∆ℓ } ď p2T qk´1 p2γ 1 q, and hence for all j P r0, ks:
+                                                j´1
+                                                ÿ                          k´1
+                                                                           ÿ
+                         s j } ď }sw˚ } `
+                       }sw                            }yℓ }op }s∆ℓ } `           }1 ´ yℓ }op }s∆ℓ }
+                                                ℓ“0                        ℓ“j
+
+                                  ď p2T qk γ 1 ` jT p2T qk´1 p2γ 1 q ` pk ´ jqpT ` 1qp2T qk´1 p2γ 1 q
+                                  ď p2k ` 1qp2T qk γ 1 “ Bext “ γext .
+                                                                                                                   řk
+Under MSIS8,q                                   s j qjPr0,ks are unique and satisfy w˚ pyq “
+          κ,m,2ϱγext , the extracted witnesses pw                                                                    j“0 cj pyqw
+                                                                                                                               s j mod
+q.
+The extracted witnesses satisfy the constraints. Define
+                                    n
+                                    ÿ                                                      n
+                                                                                           ÿ
+                      Φ˚ pXq “            powi pβ ˚ qfi pXq          and         ΦpXq “          powi pβqfi pXq,
+                                    i“1                                                    i“1
+
+and let L0 pYq :“ Y0 , Lj pYq :“ Yj ´ Yj´1 for j P r1, k ´ 1s, and Lk pYq :“ 1 ´ Yk´1 . On any accepting
+                                 řk
+transcript, substituting w˚ pyq “ j“0 Lj pyqw
+                                            s j into Φ˚ pw˚ pyqq via Theorem 1 and Proposition 2 gives
+                                                           k
+                                                           ÿ                             ÿ
+                    Φ˚ pw˚ pyqq “ y0 Φ˚ pw
+                                         s 0q `                  Lj pyqΦ˚ pw
+                                                                           s jq `                  Qrs pyqZrs pyq,
+                                                           j“1                       0ďrďsďk´1
+                                                                                         ř
+while the verification equation gives Φ˚ pw˚ pyqq “ e˚ “ y0 F pαq `                        0ďrďsďk´1 Krs pyqZrs pyq. Subtracting
+the two, the polynomial
+                                           k
+                                           ÿ                                         ÿ
+                      `                 ˘                                                    `                    ˘
+           Ψ pYq :“ Y0 Φ˚ pw
+                           s 0 q ´ F pαq `   Lj pYqΦ˚ pw
+                                                       s jq `                                    Qrs pYq ´ Krs pYq Zrs pYq
+                                                     j“1                         0ďrďsďk´1
+
+
+
+                                                                     33
+                                                                         dk
+vanishes at y Ð C k . By Lemma 1, if Ψ ‰ 0, then PryÐC k rΨ pyq “ 0s ď |C|  . Thus with probability at least
+    dk
+1 ´ |C| , Ψ pYq “ 0 as a polynomial in Rq rYs. By uniqueness of the remainder in the reduced Gröbner basis
+(Proposition 2), it follows that
+
+                                         @j P rks,        Φ˚ pw
+                                                              s j q “ 0,                                                      (6)
+                                                           ˚
+                                                          Φ pws 0 q “ F pαq,                                                  (7)
+                                               ÿ                          ÿ
+                                                          Krs Zrs “                Qrs Zrs .
+                                         0ďrďsďk´1                     0ďrďsďk´1
+                                              řn
+    For Equation (7), the polynomial i“1 powi pβ ` Xδqfi pw              s 0 q ´ F pXq has degree at most t in X and
+                                                                                               t
+vanishes at α Ð C. By Lemma 1, it is identically zero with probability at least 1 ´ |C|          ; evaluating at X “ 0
+yields Φpw s 0 q “ F p0q “ e.
+    For Equation (6), since each w       s j (j P rks) is fixed prior to pδ, αq Ð C 2 , the polynomial Pj pX, ∆q :“
+řn                                                                        t´1
+  i“1 powi pβ ` Xδp∆qqfi pw     s j q with δp∆q “ p∆, ∆2 , ∆4 , . . . , ∆2 q has degree at most t in X and at most
+2t ´ 1 in ∆, and vanishes at pα, δq. Applying Lemma 1 over α Ð C and then δ Ð C, we obtain Pj pX, ∆q “ 0
+                                                        t
+as a polynomial with probability at least 1 ´ t`2|C|´1 . Each powi pβ ` Xδp∆qq has a distinct degree in ∆ with
+a power of X as its leading coefficient, so taking the highest-degree term in ∆ inductively gives fi pw        s jq “ 0
+for all i P rns, i.e. f pw
+                         s j q “ 0n .                                                                                \
+                                                                                                                     [
+
+D.5     Correctness and Soundness of PGL-Boot: Proof of Theorem 3
+                                                                        1{k1               1
+                            `         ˘    acc
+Proof. Correctness. Let pt, β, eq; w P Ξf,n,γ                      1
+                                               1 ,1 . Since b “ rpγ ` 1q     s satisfies bk ´ 1 ě γ 1 , the base-
+                         řk1 ´1
+b decomposition w “ j“0 bj wj satisfies }wj }8 ď b ´ 1 for all j P r0, k 1 ´ 1s. By linearity of Ajtai
+                               řk1 ´1
+commitments, the first check j“0 bj tj “ t mod q passes. The second check follows directly from Theorem 1
+and Proposition 2 (with ghost witness wk1 “ 0 and f p0q “ 0n ) evaluated at Y “ D: since Lj pDq “ bj for
+                         řk1 ´1
+j P r0, k 1 ´ 1s, we have j“0 Lj pDqwj “ w and hence HpDq “ e.
+                                        řk1 ´1
+    For the output witness w˚ “ y0 w0 ` j“1 pyj ´ yj´1 qwj , its norm is bounded by
+                                                   1
+                                                  kÿ ´1
+                 }w˚ } ď }y0 }op pb ´ 1q `                }yj ´ yj´1 }op pb ´ 1q ď p2k 1 ´ 1qT pb ´ 1q “ γ,
+                                                  j“1
+
+                          řk1 ´1                  ř                                                 řn                    ˚
+and evaluating HpYq “       j“0    Lj pYqej `         0ďrďsďk1 ´1 Zrs pYqKrs pYq at Y “ y yields      i“1 powi pβqfi pw       q“
+e˚ .
+                                                                                                1
+Soundness. Our extractor rewinds each coordinate of y “ py0 , . . . , yk1 ´1 q Ð C k exactly as in Theorem 2
+(with tk1 :“ 0):
+1. From an accepting base transcript py, w˚ q and k 1 single-coordinate rewinds pyj1 , wj1˚ q (j P r0, k 1 ´ 1s) with
+   freshly sampled challenges yj1 Ð C, set zj :“ yj ´ yj1 P C ´ C and ∆j :“ zj´1 pw˚ ´ wj1˚ q mod q.
+               řk1 ´1
+2. Since t˚ “ j“0 yj ptj ´ tj`1 q (with tk1 “ 0), each ∆j satisfies A∆j “ tj ´ tj`1 mod q and }zj ∆j } “
+   }w˚ ´ wj1˚ } ď 2γ.
+            śk1 ´1                        k1
+                                                               ř 1 ´1
+3. Set s :“ ℓ“0 zℓ P Rˆ                         1
+                         q (}s}op ď p2T q “: ϱ ) and w   s j :“ kℓ“j  ∆ℓ mod q for j P r0, k 1 ´ 1s, and output
+                      řk1 ´1 j
+    w, sq where w
+   ps            s :“ j“0 b w  s j mod q.
+                                          řk1 ´1
+   For each j P r0, k 1 ´ 1s, Aw
+                               sj “         ℓ“j ptℓ ´ tℓ`1 q “ tj mod q and
+
+                                1
+                               kÿ ´1›´ ź         ¯        ›                  1                     1
+                    }sw                        zm pzℓ ∆ℓ q› ď pk 1 ´ jqp2T qk ´1 p2γq ď 2k 1 p2T qk ´1 γ.
+                                     ›                    ›
+                      s j} ď         ›
+                               ℓ“j       m‰ℓ
+
+
+                                                                  34
+                       řk1 ´1 j                                ř 1 ´1 j
+Therefore, for w
+               s “      j“0 b w s j mod q, the verifier’s check kj“0 b tj “ t mod q gives Aw
+                                                                                           s “ t mod q, and
+                               1                                       1
+                              kÿ ´1                                   kÿ ´1                               k1
+                                        j            1        k1 ´1           j        1        k1 ´1 b´1    1
+                      w} ď
+                    }s s              b }sw
+                                          s j } ď 2k γp2T q                   b “ 2k γp2T q               “ γext .
+                               j“0                                    j“0
+                                                                                                      b´1
+
+                                                          1           k1
+Under MSIS8,q         1
+             κ,m,2ϱ1 γext  (where 2ϱ1 γext
+                                       1
+                                           “ 4k 1 p2T q2k ´1 γ bb´1
+                                                                  ´1
+                                                                     ), the extracted witnesses pw
+                                                                                                 s j qjPr0,k1 ´1s and w    s are
+                                    1
+                          ˚
+                                 ř k ´1
+unique and satisfy w pyq “ j“0 cj pyqw         s j mod q.
+                             řn
+    Finally, let ΦpXq :“ i“1 powi pβqfi pXq. Applying Theorem 1 and Proposition 2 to pw                  s 0, . . . , w
+                                                                                                                      s k1 ´1 , 0q
+(using Φp0q “ 0) and subtracting the verification equation Φpw˚ pyqq “ e˚ , the polynomial
+                                 1
+                                kÿ ´1                                      ÿ
+                                              `            ˘                       `                    ˘
+                     Ψ pYq :“           Lj pYq Φpw
+                                                 s j q ´ ej `                          Qrs pYq ´ Krs pYq Zrs pYq
+                                j“0                               0ďrďsďk1 ´1
+
+                        1                                                                   1
+vanishes on y Ð C k . By Lemma 1, with probability at least 1 ´ dk      |C| we have Ψ pYq “ 0 as a polynomial
+in Rq rYs, and by uniqueness in Proposition
+                                         ř     2,  pK   q
+                                                      rs r,s “ pQ rs r,s up to syzygies and Φpw
+                                                                    q                         s j q “ ej for all
+j P r0, k 1 ´ 1s. In particular, P pYq :“ 0ďrďsďk1 ´1 Krs pYqZrs pYq satisfies
+                                               1               1
+                                             ´kÿ ´1         ¯ kÿ ´1
+                                            Φ       Lj pYqw
+                                                          sj “      Lj pYqej ` P pYq.
+                                               j“0                    j“0
+
+                                           řk1 ´1                                            ? řk1 ´1
+Evaluating
+ř          at Y “ D (where Lj pDq “ bj and j“0 bj w
+                                                  sj “ s w) and using the verifier’s check e “ j“0 bj ej `
+ r,s Zrs pDqKrs pDq, we obtain Φp s
+                                 wq “ e, which completes the proof.                                      [
+                                                                                                         \
+
+
+
+
+                                                                  35
+

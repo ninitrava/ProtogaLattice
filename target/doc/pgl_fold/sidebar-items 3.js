@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"fn":["absorb_public","affine_witness","divide_ideal","evaluate_quotients","prove","prove_profiled","quotient_count","validate_commitment","validate_main_witness","validate_public","validate_quotients","verify"],"struct":["FoldProof","ProverTimings"]};

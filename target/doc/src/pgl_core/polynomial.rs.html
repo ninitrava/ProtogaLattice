@@ -227,7 +227,7 @@
 <a href=#227 id=227 data-nosnippet>227</a>    }
 <a href=#228 id=228 data-nosnippet>228</a>    <span class="kw">fn </span>descriptor(<span class="kw-2">&amp;</span><span class="self">self</span>, ctx: <span class="kw-2">&amp;</span>RingContext) -&gt; <span class="prelude-ty">Result</span>&lt;Vec&lt;u8&gt;&gt; {
 <a href=#229 id=229 data-nosnippet>229</a>        <span class="self">self</span>.validate(ctx)<span class="question-mark">?</span>;
-<a href=#230 id=230 data-nosnippet>230</a>        <span class="kw">let </span><span class="kw-2">mut </span>out = <span class="string">b"PGLv4/sparse-relation/v1"</span>.to_vec();
+<a href=#230 id=230 data-nosnippet>230</a>        <span class="kw">let </span><span class="kw-2">mut </span>out = <span class="string">b"PGLv4/sparse-relation/u128-v2"</span>.to_vec();
 <a href=#231 id=231 data-nosnippet>231</a>        out.extend_from_slice(<span class="kw-2">&amp;</span>ctx.q.to_le_bytes());
 <a href=#232 id=232 data-nosnippet>232</a>        out.extend_from_slice(<span class="kw-2">&amp;</span>(ctx.n <span class="kw">as </span>u64).to_le_bytes());
 <a href=#233 id=233 data-nosnippet>233</a>        out.extend_from_slice(<span class="kw-2">&amp;</span>(<span class="self">self</span>.width <span class="kw">as </span>u64).to_le_bytes());
@@ -291,7 +291,7 @@
 <a href=#291 id=291 data-nosnippet>291</a>    }
 <a href=#292 id=292 data-nosnippet>292</a>    <span class="prelude-val">Ok</span>(value)
 <a href=#293 id=293 data-nosnippet>293</a>}
-<a href=#294 id=294 data-nosnippet>294</a><span class="kw">fn </span>validate_scalar_point(ctx: <span class="kw-2">&amp;</span>RingContext, point: <span class="kw-2">&amp;</span>[u64]) -&gt; <span class="prelude-ty">Result</span>&lt;()&gt; {
+<a href=#294 id=294 data-nosnippet>294</a><span class="kw">fn </span>validate_scalar_point(ctx: <span class="kw-2">&amp;</span>RingContext, point: <span class="kw-2">&amp;</span>[u128]) -&gt; <span class="prelude-ty">Result</span>&lt;()&gt; {
 <a href=#295 id=295 data-nosnippet>295</a>    <span class="kw">if </span>point.iter().any(|<span class="kw-2">&amp;</span>s| s &gt;= ctx.q) {
 <a href=#296 id=296 data-nosnippet>296</a>        <span class="kw">return </span><span class="prelude-val">Err</span>(Error::InvalidProof(
 <a href=#297 id=297 data-nosnippet>297</a>            <span class="string">"noncanonical scalar evaluation point"</span>.into(),
@@ -310,7 +310,7 @@
 <a href=#310 id=310 data-nosnippet>310</a>    }
 <a href=#311 id=311 data-nosnippet>311</a>    <span class="prelude-val">Ok</span>(())
 <a href=#312 id=312 data-nosnippet>312</a>}
-<a href=#313 id=313 data-nosnippet>313</a><span class="kw">pub fn </span>mle_scalar(ctx: <span class="kw-2">&amp;</span>RingContext, table: <span class="kw-2">&amp;</span>[u64], point: <span class="kw-2">&amp;</span>[u64]) -&gt; <span class="prelude-ty">Result</span>&lt;u64&gt; {
+<a href=#313 id=313 data-nosnippet>313</a><span class="kw">pub fn </span>mle_scalar(ctx: <span class="kw-2">&amp;</span>RingContext, table: <span class="kw-2">&amp;</span>[u128], point: <span class="kw-2">&amp;</span>[u128]) -&gt; <span class="prelude-ty">Result</span>&lt;u128&gt; {
 <a href=#314 id=314 data-nosnippet>314</a>    validate_mle_length(table.len(), point.len())<span class="question-mark">?</span>;
 <a href=#315 id=315 data-nosnippet>315</a>    validate_scalar_point(ctx, point)<span class="question-mark">?</span>;
 <a href=#316 id=316 data-nosnippet>316</a>    validate_scalar_point(ctx, table)<span class="question-mark">?</span>;
@@ -327,7 +327,7 @@
 <a href=#327 id=327 data-nosnippet>327</a>    }
 <a href=#328 id=328 data-nosnippet>328</a>    <span class="prelude-val">Ok</span>(values[<span class="number">0</span>])
 <a href=#329 id=329 data-nosnippet>329</a>}
-<a href=#330 id=330 data-nosnippet>330</a><span class="kw">pub fn </span>mle_ring(ctx: <span class="kw-2">&amp;</span>RingContext, table: <span class="kw-2">&amp;</span>[Ring], point: <span class="kw-2">&amp;</span>[u64]) -&gt; <span class="prelude-ty">Result</span>&lt;Ring&gt; {
+<a href=#330 id=330 data-nosnippet>330</a><span class="kw">pub fn </span>mle_ring(ctx: <span class="kw-2">&amp;</span>RingContext, table: <span class="kw-2">&amp;</span>[Ring], point: <span class="kw-2">&amp;</span>[u128]) -&gt; <span class="prelude-ty">Result</span>&lt;Ring&gt; {
 <a href=#331 id=331 data-nosnippet>331</a>    validate_mle_length(table.len(), point.len())<span class="question-mark">?</span>;
 <a href=#332 id=332 data-nosnippet>332</a>    validate_scalar_point(ctx, point)<span class="question-mark">?</span>;
 <a href=#333 id=333 data-nosnippet>333</a>    <span class="kw">for </span>a <span class="kw">in </span>table {
@@ -346,7 +346,7 @@
 <a href=#346 id=346 data-nosnippet>346</a>    }
 <a href=#347 id=347 data-nosnippet>347</a>    <span class="prelude-val">Ok</span>(values[<span class="number">0</span>].clone())
 <a href=#348 id=348 data-nosnippet>348</a>}
-<a href=#349 id=349 data-nosnippet>349</a><span class="kw">pub fn </span>equality(ctx: <span class="kw-2">&amp;</span>RingContext, a: <span class="kw-2">&amp;</span>[u64], b: <span class="kw-2">&amp;</span>[u64]) -&gt; <span class="prelude-ty">Result</span>&lt;u64&gt; {
+<a href=#349 id=349 data-nosnippet>349</a><span class="kw">pub fn </span>equality(ctx: <span class="kw-2">&amp;</span>RingContext, a: <span class="kw-2">&amp;</span>[u128], b: <span class="kw-2">&amp;</span>[u128]) -&gt; <span class="prelude-ty">Result</span>&lt;u128&gt; {
 <a href=#350 id=350 data-nosnippet>350</a>    <span class="kw">if </span>a.len() != b.len() {
 <a href=#351 id=351 data-nosnippet>351</a>        <span class="kw">return </span><span class="prelude-val">Err</span>(Error::Dimension(<span class="string">"equality polynomial points"</span>.into()));
 <a href=#352 id=352 data-nosnippet>352</a>    }
@@ -363,8 +363,8 @@
 <a href=#363 id=363 data-nosnippet>363</a></span><span class="kw">pub fn </span>line_polynomial(
 <a href=#364 id=364 data-nosnippet>364</a>    ctx: <span class="kw-2">&amp;</span>RingContext,
 <a href=#365 id=365 data-nosnippet>365</a>    table: <span class="kw-2">&amp;</span>[Ring],
-<a href=#366 id=366 data-nosnippet>366</a>    r0: <span class="kw-2">&amp;</span>[u64],
-<a href=#367 id=367 data-nosnippet>367</a>    r1: <span class="kw-2">&amp;</span>[u64],
+<a href=#366 id=366 data-nosnippet>366</a>    r0: <span class="kw-2">&amp;</span>[u128],
+<a href=#367 id=367 data-nosnippet>367</a>    r1: <span class="kw-2">&amp;</span>[u128],
 <a href=#368 id=368 data-nosnippet>368</a>) -&gt; <span class="prelude-ty">Result</span>&lt;Vec&lt;Ring&gt;&gt; {
 <a href=#369 id=369 data-nosnippet>369</a>    <span class="kw">if </span>r0.len() != r1.len() {
 <a href=#370 id=370 data-nosnippet>370</a>        <span class="kw">return </span><span class="prelude-val">Err</span>(Error::Dimension(<span class="string">"line endpoint dimension"</span>.into()));
