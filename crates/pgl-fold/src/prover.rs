@@ -1,6 +1,17 @@
 use crate::common::*;
 use crate::{affine_witness, divide_ideal, validate_quotients, FoldProof};
 use pgl_core::*;
+use std::time::{Duration, Instant};
+
+/// Measured wall-clock phases for one call. Input validation includes checking
+/// all supplied openings; folding starts with transcript context binding.
+/// The final snapshot precedes destruction of local scratch allocations.
+#[derive(Clone, Copy, Debug)]
+pub struct ProverTimings {
+    pub input_validation: Duration,
+    pub folding: Duration,
+    pub total: Duration,
+}
 
 // Match the shared backbone API, which separates the public and private inputs.
 #[allow(clippy::too_many_arguments)]
@@ -14,6 +25,32 @@ pub fn prove(
     fresh_witnesses: &[Witness],
     transcript: &mut impl Transcript,
 ) -> Result<(FoldProof, MainAccumulator, Witness)> {
+    let (proof, accumulator, witness, _) = prove_profiled(
+        params,
+        key,
+        relation,
+        incoming,
+        w_in,
+        fresh_commitments,
+        fresh_witnesses,
+        transcript,
+    )?;
+    Ok((proof, accumulator, witness))
+}
+
+/// Same computations and validation as `prove`, with separate timing scopes.
+#[allow(clippy::too_many_arguments)]
+pub fn prove_profiled(
+    params: &ProtocolParams,
+    key: &CommitmentKey,
+    relation: &impl Relation,
+    incoming: &MainAccumulator,
+    w_in: &Witness,
+    fresh_commitments: &[Commitment],
+    fresh_witnesses: &[Witness],
+    transcript: &mut impl Transcript,
+) -> Result<(FoldProof, MainAccumulator, Witness, ProverTimings)> {
+    let start = Instant::now();
     validate_public(params, key, relation, incoming)?;
     check_fresh(params, fresh_commitments)?;
     validate_main_witness(params, key, relation, incoming, w_in, params.main_bound)?;
@@ -36,6 +73,8 @@ pub fn prove(
             return Err(invalid("fresh witness violates the relation"));
         }
     }
+    let input_validation = start.elapsed();
+    let fold_start = Instant::now();
     absorb_public(
         params,
         key,
@@ -45,7 +84,7 @@ pub fn prove(
         "fold/context",
         transcript,
     )?;
-    let delta = ctx.from_integer(&small(params, "fold/delta", transcript)?)?;
+    let delta = rerandomization_challenge(params, "fold/delta", transcript)?;
     let deltas = delta_vector(ctx, &delta, incoming.beta.len())?;
     let f = rerandomization_coefficients(
         ctx,
@@ -58,7 +97,7 @@ pub fn prove(
     }
     let f_coefficients = f[1..].to_vec();
     transcript.absorb("fold/F", &encode_rings(&f_coefficients))?;
-    let alpha = ctx.from_integer(&small(params, "fold/alpha", transcript)?)?;
+    let alpha = rerandomization_challenge(params, "fold/alpha", transcript)?;
     let beta = update_beta(ctx, &incoming.beta, &deltas, &alpha)?;
     let f_alpha = evaluate_univariate(ctx, &f, &alpha)?;
     let mut witnesses = vec![w_in.clone()];
@@ -96,6 +135,12 @@ pub fn prove(
     if witness_norm(&witness)? > params.folded_bound {
         return Err(Error::BoundExceeded("folded witness norm".into()));
     }
+    let folding = fold_start.elapsed();
+    let timings = ProverTimings {
+        input_validation,
+        folding,
+        total: start.elapsed(),
+    };
     Ok((
         FoldProof {
             f_coefficients,
@@ -103,5 +148,6 @@ pub fn prove(
         },
         accumulator,
         witness,
+        timings,
     ))
 }

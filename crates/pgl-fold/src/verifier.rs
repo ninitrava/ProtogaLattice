@@ -23,7 +23,7 @@ pub fn verify(
         "fold/context",
         transcript,
     )?;
-    let delta = ctx.from_integer(&small(params, "fold/delta", transcript)?)?;
+    let delta = rerandomization_challenge(params, "fold/delta", transcript)?;
     let deltas = delta_vector(ctx, &delta, incoming.beta.len())?;
     if proof.f_coefficients.len() != incoming.beta.len() {
         return Err(Error::Dimension("rerandomization coefficient count".into()));
@@ -32,7 +32,7 @@ pub fn verify(
         ctx.validate(value)?;
     }
     transcript.absorb("fold/F", &encode_rings(&proof.f_coefficients))?;
-    let alpha = ctx.from_integer(&small(params, "fold/alpha", transcript)?)?;
+    let alpha = rerandomization_challenge(params, "fold/alpha", transcript)?;
     let beta = update_beta(ctx, &incoming.beta, &deltas, &alpha)?;
     let mut f = vec![incoming.error.clone()];
     f.extend_from_slice(&proof.f_coefficients);

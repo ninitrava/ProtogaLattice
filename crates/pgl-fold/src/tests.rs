@@ -26,6 +26,7 @@ fn fixture(
         folded_bound: 13,
         base: 4,
         challenge_l1_bound: 1,
+        challenge_coefficient_bound: 1,
         max_cycles: 2,
     };
     let ctx = &params.ring;
@@ -69,8 +70,8 @@ fn fixture(
 
 fn tape(k: usize) -> ScriptedTranscript {
     let mut challenges = vec![
-        Challenge::Small(vec![0, 1, 0, 0]),
-        Challenge::Small(vec![-1, 0, 0, 0]),
+        Challenge::Ring(Ring(vec![0, 1, 0, 0])),
+        Challenge::Ring(Ring(vec![96, 0, 0, 0])),
     ];
     challenges.extend((0..k).map(|i| {
         Challenge::Small(if i % 2 == 0 {
@@ -274,7 +275,11 @@ fn malformed_message_and_out_of_bound_challenge_are_rejected() {
         &mut tape(1)
     )
     .is_err());
-    let mut bad = ScriptedTranscript::new(vec![Challenge::Small(vec![1, 1, 0, 0])]);
+    let mut bad = ScriptedTranscript::new(vec![
+        Challenge::Ring(params.ring.one()),
+        Challenge::Ring(params.ring.one()),
+        Challenge::Small(vec![1, 1, 0, 0]),
+    ]);
     assert!(matches!(
         prove(
             &params,

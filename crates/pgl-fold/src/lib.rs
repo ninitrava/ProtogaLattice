@@ -11,7 +11,7 @@ mod verifier;
 
 pub use common::{absorb_public, validate_commitment, validate_main_witness, validate_public};
 pub use messages::FoldProof;
-pub use prover::prove;
+pub use prover::{prove, prove_profiled, ProverTimings};
 pub use quotient::{
     affine_witness, divide_ideal, evaluate_quotients, quotient_count, validate_quotients,
 };
